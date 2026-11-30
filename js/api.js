@@ -36,7 +36,8 @@ const api = {
     listApplications: function () { return apiRequest("/api/applications"); },
     createApplication: function (data) { return apiRequest("/api/applications", { method: "POST", body: data }); },
     listPayments: function () { return apiRequest("/api/payments"); },
-    createPayment: function (data) { return apiRequest("/api/payments", { method: "POST", body: data }); }
+    createPayment: function (data) { return apiRequest("/api/payments", { method: "POST", body: data }); },
+    getReceipt: function (id) { return apiRequest("/api/payments/" + encodeURIComponent(id) + "/receipt"); }
 };
 
 /* Shown on the login page when a saved login is no longer valid (for example after a server wipe). */

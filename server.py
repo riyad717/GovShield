@@ -455,6 +455,12 @@ def init_db():
             conn.executescript(SCHEMA)
             ensure_column(conn, "audit_log", "detail", "TEXT NOT NULL DEFAULT ''")
             ensure_column(conn, "payments", "payer_nid", "TEXT NOT NULL DEFAULT ''")
+            ensure_column(conn, "applications", "user_id", "INTEGER NOT NULL DEFAULT 0")
+            # applications saved before the owner was stored: link them to the citizen with the same NID
+            conn.execute("""UPDATE applications SET user_id = (SELECT u.id FROM authorized_users u
+                            WHERE u.nid_number = applications.national_id)
+                            WHERE user_id = 0 AND national_id != ''
+                              AND EXISTS (SELECT 1 FROM authorized_users u WHERE u.nid_number = applications.national_id)""")
             citizen_extras.ensure_schema(conn)
             seed_if_empty(conn)
             seed_authorized_users(conn)
@@ -525,15 +531,53 @@ def list_payments():
         conn.close()
 
 
+def citizen_applications(user_id):
+    """Only the applications this citizen submitted."""
+    conn = connect()
+    try:
+        rows = conn.execute("SELECT * FROM applications WHERE user_id = ? ORDER BY id DESC LIMIT 500", (user_id,)).fetchall()
+        return [application_json(r) for r in rows]
+    finally:
+        conn.close()
+
+
+def citizen_payments(nid):
+    """Only the payments this citizen made."""
+    conn = connect()
+    try:
+        rows = conn.execute("SELECT * FROM payments WHERE payer_nid = ? ORDER BY id DESC LIMIT 500", (nid,)).fetchall()
+        return [payment_json(r) for r in rows]
+    finally:
+        conn.close()
+
+
+def payment_receipt(txn_code, nid, name):
+    """Money receipt for one payment. Returns None unless the payment belongs to this citizen."""
+    conn = connect()
+    try:
+        row = conn.execute("SELECT * FROM payments WHERE txn_code = ? AND payer_nid = ?", (txn_code, nid)).fetchone()
+    finally:
+        conn.close()
+    if not row:
+        return None
+    pay = payment_json(row)
+    return {
+        "receiptNo": pay["id"], "date": pay["date"], "office": "GovShield Demo Portal",
+        "payerName": name, "payerNid": mask_nid(nid), "type": pay["type"], "reference": pay["reference"],
+        "method": pay["method"], "amount": pay["amount"], "status": pay["status"], "demo": True,
+    }
+
+
 def create_application(clean):
     conn = connect()
     try:
         with conn:
             extra = list(citizen_extras.APPLICATION_TEXT_KEYS)
             cur = conn.execute(
-                "INSERT INTO applications (service, applicant_name, national_id, address, %s) VALUES (?, ?, ?, ?, %s)"
+                "INSERT INTO applications (service, applicant_name, national_id, address, user_id, %s) VALUES (?, ?, ?, ?, ?, %s)"
                 % (", ".join(extra), ", ".join(["?"] * len(extra))),
-                [clean["service"], clean["name"], clean["nid"], clean["address"]] + [clean[key] for key in extra],
+                [clean["service"], clean["name"], clean["nid"], clean["address"], clean.get("user_id", 0)]
+                + [clean[key] for key in extra],
             )
             new_id = cur.lastrowid
             conn.execute("UPDATE applications SET app_code = 'APP-' || (1000 + id) WHERE id = ?", (new_id,))
@@ -998,7 +1042,7 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/applications":
             if method == "GET":
-                return 200, list_applications()
+                return 200, citizen_applications(user["id"])
             if method != "POST":
                 raise ApiError(405, "Method not allowed.")
             data = self._read_json()
@@ -1014,9 +1058,18 @@ class Handler(BaseHTTPRequestHandler):
             self.audit_detail = "%s - %s" % (app["id"], app["service"])
             return 201, app
 
+        receipt = re.fullmatch(r"/api/payments/(TXN-\d+)/receipt", path)
+        if receipt:
+            if method != "GET":
+                raise ApiError(405, "Method not allowed.")
+            data = payment_receipt(receipt.group(1), user["nid"], user["name"])
+            if not data:
+                raise ApiError(404, "Receipt not found.")
+            return 200, data
+
         if path == "/api/payments":
             if method == "GET":
-                return 200, list_payments()
+                return 200, citizen_payments(user["nid"])
             if method != "POST":
                 raise ApiError(405, "Method not allowed.")
             data = self._read_json()

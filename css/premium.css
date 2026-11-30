@@ -329,3 +329,8 @@
 #profile .pf-err:empty { display: none; }
 .pf-email-form { margin-top: 22px; display: grid; gap: 4px; }
 .pf-email-form .pf-btn { width: auto; padding: 0 22px; height: 46px; justify-self: start; font-size: 15px; }
+
+/* Receipt buttons on the Pay Bills page */
+#pay .pf-small-btn { height: 34px; padding: 0 12px; border-radius: 9px; border: 1px solid #0369a1; background: #fff; color: #0369a1; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+#pay .pf-small-btn:hover { background: #f0f9ff; }
+#receiptView { margin-top: 18px; }
