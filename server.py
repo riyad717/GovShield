@@ -65,6 +65,8 @@ ACTIVITY_ACTIONS = ("Track", "Document")     # citizen actions the portal report
 SERVICES = ["Birth Certificate", "Citizenship Certificate", "Trade Licence", "Other Certificate"]
 PAYMENT_TYPES = ["Tax", "Electricity Bill", "Water Bill", "Gas Bill"]
 PAYMENT_METHODS = ["bKash", "Nagad", "Card"]
+# service fee in BDT, charged when the application is submitted (demo values, change here)
+SERVICE_FEES = {"Birth Certificate": 400, "Citizenship Certificate": 500, "Trade Licence": 500, "Other Certificate": 400}
 
 # ----------------------------------------------------------------------
 # DATABASE
@@ -456,6 +458,7 @@ def init_db():
             ensure_column(conn, "audit_log", "detail", "TEXT NOT NULL DEFAULT ''")
             ensure_column(conn, "payments", "payer_nid", "TEXT NOT NULL DEFAULT ''")
             ensure_column(conn, "applications", "user_id", "INTEGER NOT NULL DEFAULT 0")
+            ensure_column(conn, "applications", "payment_txn", "TEXT NOT NULL DEFAULT ''")
             # applications saved before the owner was stored: link them to the citizen with the same NID
             conn.execute("""UPDATE applications SET user_id = (SELECT u.id FROM authorized_users u
                             WHERE u.nid_number = applications.national_id)
@@ -498,6 +501,7 @@ def application_json(row):
         "name": row["applicant_name"],
         "nid": mask_nid(row["national_id"]),      # the browser never receives the full NID
         "address": row["address"],
+        "paid": bool(row["payment_txn"]),
     }
 
 
@@ -568,7 +572,8 @@ def payment_receipt(txn_code, nid, name):
     }
 
 
-def create_application(clean):
+def create_application(clean, payment=None):
+    """Saves the application. When payment is given, the fee is recorded in the same transaction."""
     conn = connect()
     try:
         with conn:
@@ -586,10 +591,47 @@ def create_application(clean):
                 "UPDATE applications SET photo_data = (SELECT photo_data FROM authorized_users WHERE id = ?), "
                 "photo_type = (SELECT photo_type FROM authorized_users WHERE id = ?) WHERE id = ?",
                 (clean.get("user_id", 0), clean.get("user_id", 0), new_id))
+            if payment:
+                cur = conn.execute(
+                    "INSERT INTO payments (payment_type, reference_no, amount, method, payer_nid) VALUES (?, ?, ?, ?, ?)",
+                    ("Service Fee", "APP-%d" % (1000 + new_id), payment["amount"], payment["method"], payment["payer_nid"]),
+                )
+                pay_id = cur.lastrowid
+                conn.execute("UPDATE payments SET txn_code = 'TXN-' || (10000000 + id) WHERE id = ?", (pay_id,))
+                conn.execute("UPDATE applications SET payment_txn = (SELECT txn_code FROM payments WHERE id = ?) WHERE id = ?",
+                             (pay_id, new_id))
         row = conn.execute("SELECT * FROM applications WHERE id = ?", (new_id,)).fetchone()
         return application_json(row)
     finally:
         conn.close()
+
+
+def service_fees_json():
+    return [{"service": name, "fee": "%.2f" % fee} for name, fee in SERVICE_FEES.items()]
+
+
+def application_invoice(app_code, user_id):
+    """Invoice for a paid application. Only the citizen who applied can get it."""
+    conn = connect()
+    try:
+        row = conn.execute(
+            """SELECT a.app_code, a.service, a.applicant_name, a.national_id,
+                      p.txn_code, p.amount, p.method, p.created_at
+               FROM applications a JOIN payments p ON p.txn_code = a.payment_txn
+               WHERE a.app_code = ? AND a.user_id = ?""",
+            (app_code, user_id),
+        ).fetchone()
+    finally:
+        conn.close()
+    if not row:
+        return None
+    return {
+        "invoiceNo": "INV-" + row["txn_code"][4:], "date": row["created_at"], "office": "GovShield Demo Portal",
+        "applicationId": row["app_code"], "service": row["service"], "applicantName": row["applicant_name"],
+        "nidMasked": mask_nid(row["national_id"]), "item": "Service fee: " + row["service"],
+        "amount": "%.2f" % row["amount"], "method": row["method"], "transactionId": row["txn_code"],
+        "status": "Paid", "demo": True,
+    }
 
 
 def create_payment(clean):
@@ -1040,6 +1082,20 @@ class Handler(BaseHTTPRequestHandler):
             record_audit(user["name"], self.client_address[0], action, "Success", "Low", detail)
             return 201, {"ok": True}
 
+        if path == "/api/service-fees":
+            if method != "GET":
+                raise ApiError(405, "Method not allowed.")
+            return 200, service_fees_json()
+
+        invoice = re.fullmatch(r"/api/applications/(APP-\d+)/invoice", path)
+        if invoice:
+            if method != "GET":
+                raise ApiError(405, "Method not allowed.")
+            data = application_invoice(invoice.group(1), user["id"])
+            if not data:
+                raise ApiError(404, "Invoice not found. An invoice is available after the service fee is paid.")
+            return 200, data
+
         if path == "/api/applications":
             if method == "GET":
                 return 200, citizen_applications(user["id"])
@@ -1047,13 +1103,18 @@ class Handler(BaseHTTPRequestHandler):
                 raise ApiError(405, "Method not allowed.")
             data = self._read_json()
             clean, errors = validate_application(data)
+            fee_method = str(data.get("payment_method", "")).strip()
+            if fee_method not in PAYMENT_METHODS:
+                errors["payment_method"] = "Choose how you want to pay the service fee."
             if errors:
                 raise ApiError(400, "Please correct the highlighted fields.", errors)
             if not citizen_extras.user_has_photo(sys.modules[__name__], user["id"]):
                 raise ApiError(400, "Please upload your photo in your profile first.",
                                {"photo": "Upload your photo in your profile first."})
             clean["user_id"] = user["id"]
-            app = create_application(clean)
+            # the fee comes from the server's table; any amount sent by the browser is ignored
+            payment = {"amount": float(SERVICE_FEES[clean["service"]]), "method": fee_method, "payer_nid": user["nid"]}
+            app = create_application(clean, payment)
             log("SAVED application %s | %s | %s | NID %s" % (app["id"], app["service"], app["name"], app["nid"]))
             self.audit_detail = "%s - %s" % (app["id"], app["service"])
             return 201, app

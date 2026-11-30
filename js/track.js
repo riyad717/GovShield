@@ -56,6 +56,7 @@ function showTrackDetail(id) {
         "<p><strong>NID:</strong> " + escapeHtml(a.nid) + "</p>" +
         "<p><strong>Address:</strong> " + escapeHtml(a.address || "-") + "</p>" +
         "<p><strong>Submitted:</strong> " + escapeHtml(a.date) + "</p>" +
+        "<p><strong>Service fee:</strong> " + (a.paid ? "Paid (invoice in Documents)" : "Not paid") + "</p>" +
         "<p><strong>Status:</strong> " + statusBadge(a.status) + "</p>";
     box.style.display = "block";
     box.scrollIntoView({ behavior: "smooth", block: "nearest" });

@@ -80,14 +80,56 @@ async function downloadReceipt(id) {
             '<meta name="viewport" content="width=device-width, initial-scale=1">' +
             '<title>Money receipt ' + escapeHtml(r.receiptNo) + '</title><style>' + RECEIPT_CSS + '</style></head>' +
             '<body style="background:#f1f5f9;padding:24px;margin:0">' + receiptBody(r) + '</body></html>';
-        const url = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = "money-receipt-" + r.receiptNo + ".html";
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+        saveHtmlFile("money-receipt-" + r.receiptNo + ".html", html);
+    } catch (error) {
+        alert(error.message);
+    }
+}
+
+/* Saves an HTML page to the computer (used for receipts and invoices). */
+function saveHtmlFile(fileName, html) {
+    const url = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+}
+
+/* The invoice for a paid application: the same look as a receipt, with the application details. */
+function invoiceBody(r) {
+    return '<div class="rcp">' +
+        '<div class="rcp-demo">DEMO INVOICE · Simulated payment · No real money was transferred</div>' +
+        '<div class="rcp-head"><div class="rcp-brand">' + escapeHtml(r.office) + '</div><div class="rcp-title">Invoice</div></div>' +
+        '<table class="rcp-table">' +
+        receiptRow("Invoice no.", r.invoiceNo) +
+        receiptRow("Date and time", r.date) +
+        receiptRow("Application ID", r.applicationId) +
+        receiptRow("Service", r.service) +
+        receiptRow("Applicant name", r.applicantName) +
+        receiptRow("NID (masked)", r.nidMasked) +
+        receiptRow("Item", r.item) +
+        receiptRow("Payment method", r.method) +
+        receiptRow("Transaction ID", r.transactionId) +
+        receiptRow("Status", r.status) +
+        '<tr><th>Amount</th><td class="rcp-amount">' + escapeHtml(formatMoney(r.amount)) + '</td></tr>' +
+        '</table>' +
+        '<div class="rcp-foot">This is a computer-generated invoice from a fictional demo portal. ' +
+        'It is not an official government invoice.</div>' +
+        '</div>';
+}
+
+/* Downloads the invoice of one of the citizen's paid applications as an HTML file. */
+async function downloadInvoice(applicationId) {
+    try {
+        const r = await apiRequest("/api/applications/" + encodeURIComponent(applicationId) + "/invoice");
+        const html = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">' +
+            '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+            '<title>Invoice ' + escapeHtml(r.invoiceNo) + '</title><style>' + RECEIPT_CSS + '</style></head>' +
+            '<body style="background:#f1f5f9;padding:24px;margin:0">' + invoiceBody(r) + '</body></html>';
+        saveHtmlFile("invoice-" + r.invoiceNo + ".html", html);
     } catch (error) {
         alert(error.message);
     }

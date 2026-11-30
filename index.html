@@ -1231,21 +1231,25 @@
                     <span class="pf-ico" aria-hidden="true">📄</span>
                     <b>Birth Certificate</b>
                     <small>Official birth registration copy</small>
+                    <span class="pf-fee" data-fee-for="Birth Certificate">Fee: loading...</span>
                 </button>
                 <button type="button" class="pf-service" data-service="Citizenship Certificate" aria-pressed="false">
                     <span class="pf-ico" aria-hidden="true">🪪</span>
                     <b>Citizenship Certificate</b>
                     <small>Proof of citizenship</small>
+                    <span class="pf-fee" data-fee-for="Citizenship Certificate">Fee: loading...</span>
                 </button>
                 <button type="button" class="pf-service" data-service="Trade Licence" aria-pressed="false">
                     <span class="pf-ico" aria-hidden="true">🏪</span>
                     <b>Trade Licence</b>
                     <small>Licence for a shop or business</small>
+                    <span class="pf-fee" data-fee-for="Trade Licence">Fee: loading...</span>
                 </button>
                 <button type="button" class="pf-service" data-service="Other Certificate" aria-pressed="false">
                     <span class="pf-ico" aria-hidden="true">🗂️</span>
                     <b>Other Certificate</b>
                     <small>Any other certificate</small>
+                    <span class="pf-fee" data-fee-for="Other Certificate">Fee: loading...</span>
                 </button>
             </div>
             <select id="appService" hidden>
@@ -1372,14 +1376,26 @@
         </div>
 
         <div class="pf-card">
-            <h3><span class="pf-num">5</span> Declaration and submit</h3>
+            <h3><span class="pf-num">5</span> Service fee and payment</h3>
+            <p class="pf-fee-text" id="applyFeeText">Choose a service in step 1 to see its fee.</p>
+            <div class="pf-methods" role="radiogroup" aria-label="Payment method for the service fee">
+                <label class="pf-method"><input type="radio" name="applyPayMethod" value="bKash" checked><span>bKash</span></label>
+                <label class="pf-method"><input type="radio" name="applyPayMethod" value="Nagad"><span>Nagad</span></label>
+                <label class="pf-method"><input type="radio" name="applyPayMethod" value="Card"><span>Card</span></label>
+            </div>
+            <small class="pf-err" id="appPayMethodErr"></small>
+            <p class="pf-hint">The fee is paid when you submit. After payment, your invoice is ready in Documents, where you can download it.</p>
+        </div>
+
+        <div class="pf-card">
+            <h3><span class="pf-num">6</span> Declaration and submit</h3>
             <div class="pf-decl">
                 <input type="checkbox" id="appDeclare">
                 <label for="appDeclare">I confirm that the information above is true and correct. I understand that false information can cause my application to be rejected.<span class="req">*</span></label>
             </div>
             <small class="pf-err" id="appDeclareErr"></small>
             <div class="pf-submit-row">
-                <button type="button" class="pf-btn" id="applySubmitBtn" onclick="submitApplication()">Submit Application</button>
+                <button type="button" class="pf-btn" id="applySubmitBtn" onclick="submitApplication()">Pay fee &amp; Submit Application</button>
                 <p class="pf-hint">Your profile photo is attached to the application automatically.</p>
             </div>
         </div>

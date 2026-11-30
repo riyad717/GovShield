@@ -334,3 +334,8 @@
 #pay .pf-small-btn { height: 34px; padding: 0 12px; border-radius: 9px; border: 1px solid #0369a1; background: #fff; color: #0369a1; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
 #pay .pf-small-btn:hover { background: #f0f9ff; }
 #receiptView { margin-top: 18px; }
+
+/* Service fee on the Apply page */
+#apply .pf-fee { display: inline-block; margin-top: 10px; padding: 4px 10px; border-radius: 999px; background: #ecfdf5; color: #065f46; font-size: 13px; font-weight: 700; }
+#apply .pf-fee-text { margin: 0 0 14px; font-size: 15px; color: #0b3450; font-weight: 600; }
+#apply .pf-methods { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 12px; }

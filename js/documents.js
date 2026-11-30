@@ -21,7 +21,7 @@ async function loadDocuments() {
         const apps = await api.listApplications();
         documentList = apps.map(function (a) {
             return { name: a.service, reference: a.id, date: a.date, holder: a.name, nid: a.nid,
-                     available: a.status === "Approved", status: a.status };
+                     available: a.status === "Approved", status: a.status, paid: Boolean(a.paid) };
         });
         renderDocuments();
     } catch (error) {
@@ -42,9 +42,13 @@ function renderDocuments() {
         return !search || (d.name + " " + d.reference).toLowerCase().includes(search);
     });
     document.getElementById("docBody").innerHTML = rows.length ? rows.map(function (d) {
-        const action = d.available
+        const docAction = d.available
             ? '<button class="btn btn-success btn-sm" data-doc="' + escapeHtml(d.reference) + '">Download</button>'
             : '<span style="color:#64748b;font-size:13px;">Available after approval</span>';
+        const invoiceAction = d.paid
+            ? ' <button class="btn btn-primary btn-sm" data-invoice="' + escapeHtml(d.reference) + '">Invoice</button>'
+            : "";
+        const action = docAction + invoiceAction;
         return "<tr><td>" + escapeHtml(d.name) + "</td><td>" + escapeHtml(d.reference) + "</td><td>" +
             escapeHtml(d.date) + "</td><td>" + statusBadge(d.available ? "Available" : d.status) +
             "</td><td>" + action + "</td></tr>";
@@ -92,5 +96,7 @@ document.addEventListener("DOMContentLoaded", function () {
     document.getElementById("docBody").addEventListener("click", function (event) {
         const button = event.target.closest("[data-doc]");
         if (button) downloadDocument(button.dataset.doc);
+        const invoice = event.target.closest("[data-invoice]");
+        if (invoice) downloadInvoice(invoice.dataset.invoice);
     });
 });
