@@ -610,17 +610,19 @@ def service_fees_json():
     return [{"service": name, "fee": "%.2f" % fee} for name, fee in SERVICE_FEES.items()]
 
 
-def application_invoice(app_code, user_id):
-    """Invoice for a paid application. Only the citizen who applied can get it."""
+def application_invoice(app_code, user_id=None):
+    """Invoice for a paid application. A citizen gets only their own (user_id given); administrators pass None."""
     conn = connect()
     try:
-        row = conn.execute(
-            """SELECT a.app_code, a.service, a.applicant_name, a.national_id,
-                      p.txn_code, p.amount, p.method, p.created_at
-               FROM applications a JOIN payments p ON p.txn_code = a.payment_txn
-               WHERE a.app_code = ? AND a.user_id = ?""",
-            (app_code, user_id),
-        ).fetchone()
+        sql = """SELECT a.app_code, a.service, a.applicant_name, a.national_id,
+                        p.txn_code, p.amount, p.method, p.created_at
+                 FROM applications a JOIN payments p ON p.txn_code = a.payment_txn
+                 WHERE a.app_code = ?"""
+        params = [app_code]
+        if user_id is not None:
+            sql += " AND a.user_id = ?"
+            params.append(user_id)
+        row = conn.execute(sql, params).fetchone()
     finally:
         conn.close()
     if not row:
@@ -632,6 +634,64 @@ def application_invoice(app_code, user_id):
         "amount": "%.2f" % row["amount"], "method": row["method"], "transactionId": row["txn_code"],
         "status": "Paid", "demo": True,
     }
+
+
+def payment_admin_detail(txn_code):
+    """Administrator view of one payment: the payer's record, their payments and applications, and the linked application."""
+    conn = connect()
+    try:
+        pay = conn.execute("SELECT * FROM payments WHERE txn_code = ?", (txn_code,)).fetchone()
+        if not pay:
+            return None
+        nid = pay["payer_nid"]
+        payer = conn.execute("SELECT * FROM authorized_users WHERE nid_number = ?", (nid,)).fetchone()
+        app_row = conn.execute("SELECT * FROM applications WHERE payment_txn = ?", (txn_code,)).fetchone()
+        history = conn.execute("SELECT * FROM payments WHERE payer_nid = ? ORDER BY id DESC LIMIT 100", (nid,)).fetchall()
+        totals = conn.execute("SELECT COUNT(*) AS n, COALESCE(SUM(amount), 0) AS total FROM payments WHERE payer_nid = ?",
+                              (nid,)).fetchone()
+        apps = []
+        if payer:
+            apps = conn.execute("SELECT * FROM applications WHERE user_id = ? ORDER BY id DESC LIMIT 100",
+                                (payer["id"],)).fetchall()
+    finally:
+        conn.close()
+    if payer:
+        payer_info = {
+            "name": payer["full_name"], "nid": mask_nid(nid), "phone": mask_nid(payer["phone_number"]),
+            "email": payer["email"] or "", "address": payer["address"], "registered": payer["created_at"],
+            "approval": payer["approval"], "active": bool(payer["is_active"]),
+        }
+    else:
+        payer_info = {"name": "", "nid": mask_nid(nid), "phone": "", "email": "", "address": "",
+                      "registered": "", "approval": "", "active": False}
+    return {
+        "payment": payment_json(pay),
+        "payer": payer_info,
+        "application": application_json(app_row) if app_row else None,
+        "applications": [application_json(r) for r in apps],
+        "payments": [payment_json(r) for r in history],
+        "paymentCount": totals["n"],
+        "paidTotal": "%.2f" % totals["total"],
+    }
+
+
+def admin_payment_document(txn_code):
+    """Invoice for a payment that belongs to an application, otherwise the money receipt."""
+    conn = connect()
+    try:
+        pay = conn.execute("SELECT payer_nid FROM payments WHERE txn_code = ?", (txn_code,)).fetchone()
+        if not pay:
+            return None
+        app_row = conn.execute("SELECT app_code FROM applications WHERE payment_txn = ?", (txn_code,)).fetchone()
+        payer = conn.execute("SELECT full_name FROM authorized_users WHERE nid_number = ?", (pay["payer_nid"],)).fetchone()
+    finally:
+        conn.close()
+    if app_row:
+        invoice = application_invoice(app_row["app_code"])
+        if invoice:
+            return dict(invoice, kind="invoice")
+    receipt = payment_receipt(txn_code, pay["payer_nid"], payer["full_name"] if payer else "")
+    return dict(receipt, kind="receipt") if receipt else None
 
 
 def create_payment(clean):
@@ -1163,6 +1223,24 @@ class Handler(BaseHTTPRequestHandler):
             if method != "GET":
                 raise ApiError(405, "Method not allowed.")
             return 200, readers[path]()
+
+        pay_match = re.fullmatch(r"/api/admin/payments/(TXN-\d+)", path)
+        if pay_match:
+            if method != "GET":
+                raise ApiError(405, "Method not allowed.")
+            data = payment_admin_detail(pay_match.group(1))
+            if not data:
+                raise ApiError(404, "Payment not found.")
+            return 200, data
+
+        doc_match = re.fullmatch(r"/api/admin/payments/(TXN-\d+)/document", path)
+        if doc_match:
+            if method != "GET":
+                raise ApiError(405, "Method not allowed.")
+            data = admin_payment_document(doc_match.group(1))
+            if not data:
+                raise ApiError(404, "Payment not found.")
+            return 200, data
 
         match = re.fullmatch(r"/api/admin/applications/(APP-\d+)/status", path)
         if match:

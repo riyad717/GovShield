@@ -306,7 +306,7 @@ function admRenderPayments() {
     const info = admSlice(rows, "payments");
     const sum = rows.reduce(function (total, p) { return total + Number(p.amount); }, 0);
     admEl("pay-body").innerHTML = info.items.length ? info.items.map(function (p) {
-        return "<tr><td><strong>" + escapeHtml(p.id) + "</strong></td><td>" + escapeHtml(p.type) + "</td><td>" +
+        return '<tr data-pay="' + escapeHtml(p.id) + '"><td><strong>' + escapeHtml(p.id) + "</strong></td><td>" + escapeHtml(p.type) + "</td><td>" +
             escapeHtml(p.reference) + "</td><td>" + admPill(p.method, "act") + '</td><td class="num">' +
             escapeHtml(admMoney(p.amount)) + "</td><td>" + statusBadge(p.status) + "</td><td>" + escapeHtml(admDate(p.date)) + "</td></tr>";
     }).join("") : emptyRow(7, "No payments match the filters.");
