@@ -116,6 +116,15 @@ CREATE TABLE IF NOT EXISTS payments (
     created_at   TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
+-- Officer notes on an application (administrators only).
+CREATE TABLE IF NOT EXISTS application_notes (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    app_code   TEXT NOT NULL,
+    author     TEXT NOT NULL,
+    note       TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
 -- Logged-out tokens only. Login tokens are signed (kind = citizen or admin), so nothing else is stored for them.
 CREATE TABLE IF NOT EXISTS revoked_sessions (
     token      TEXT PRIMARY KEY,
@@ -457,6 +466,10 @@ def init_db():
             conn.executescript(SCHEMA)
             ensure_column(conn, "audit_log", "detail", "TEXT NOT NULL DEFAULT ''")
             ensure_column(conn, "payments", "payer_nid", "TEXT NOT NULL DEFAULT ''")
+            ensure_column(conn, "payments", "review_status", "TEXT NOT NULL DEFAULT 'Unreviewed'")
+            ensure_column(conn, "payments", "review_note", "TEXT NOT NULL DEFAULT ''")
+            ensure_column(conn, "payments", "reviewed_at", "TEXT NOT NULL DEFAULT ''")
+            ensure_column(conn, "payments", "reviewed_by", "TEXT NOT NULL DEFAULT ''")
             ensure_column(conn, "applications", "user_id", "INTEGER NOT NULL DEFAULT 0")
             ensure_column(conn, "applications", "payment_txn", "TEXT NOT NULL DEFAULT ''")
             # applications saved before the owner was stored: link them to the citizen with the same NID
@@ -480,7 +493,8 @@ def reset_db():
             conn.executescript(SCHEMA)
             conn.execute("DELETE FROM applications")
             conn.execute("DELETE FROM payments")
-            conn.execute("DELETE FROM sqlite_sequence WHERE name IN ('applications', 'payments')")
+            conn.execute("DELETE FROM application_notes")
+            conn.execute("DELETE FROM sqlite_sequence WHERE name IN ('applications', 'payments', 'application_notes')")
             seed_if_empty(conn)
     finally:
         conn.close()
@@ -517,11 +531,30 @@ def payment_json(row):
     }
 
 
+def admin_payment_json(row):
+    data = payment_json(row)
+    data["reviewStatus"] = row["review_status"]
+    data["reviewNote"] = row["review_note"]
+    data["reviewedAt"] = row["reviewed_at"]
+    data["reviewedBy"] = row["reviewed_by"]
+    return data
+
+
 def list_applications():
     conn = connect()
     try:
-        rows = conn.execute("SELECT * FROM applications ORDER BY id DESC LIMIT 500").fetchall()
-        return [application_json(r) for r in rows]
+        rows = conn.execute("""SELECT a.*, p.txn_code AS pay_txn, p.review_status AS pay_review,
+                                      (SELECT COUNT(*) FROM application_notes n WHERE n.app_code = a.app_code) AS note_count
+                               FROM applications a LEFT JOIN payments p ON p.txn_code = a.payment_txn
+                               ORDER BY a.id DESC LIMIT 500""").fetchall()
+        out = []
+        for r in rows:
+            data = application_json(r)
+            data["paymentId"] = r["pay_txn"] or ""
+            data["paymentReview"] = r["pay_review"] or ""
+            data["notes"] = r["note_count"]
+            out.append(data)
+        return out
     finally:
         conn.close()
 
@@ -530,9 +563,48 @@ def list_payments():
     conn = connect()
     try:
         rows = conn.execute("SELECT * FROM payments ORDER BY id DESC LIMIT 500").fetchall()
-        return [payment_json(r) for r in rows]
+        return [admin_payment_json(r) for r in rows]
     finally:
         conn.close()
+
+
+def review_payment(txn_code, decision, note, reviewer):
+    conn = connect()
+    try:
+        with conn:
+            row = conn.execute("SELECT review_status FROM payments WHERE txn_code = ?", (txn_code,)).fetchone()
+            if not row:
+                raise ApiError(404, "Payment not found.")
+            conn.execute("""UPDATE payments SET review_status = ?, review_note = ?,
+                            reviewed_at = datetime('now', 'localtime'), reviewed_by = ? WHERE txn_code = ?""",
+                         (decision, note, reviewer, txn_code))
+            return row["review_status"]
+    finally:
+        conn.close()
+
+
+def application_notes(app_code):
+    conn = connect()
+    try:
+        if not conn.execute("SELECT 1 FROM applications WHERE app_code = ?", (app_code,)).fetchone():
+            raise ApiError(404, "Application not found.")
+        rows = conn.execute("SELECT * FROM application_notes WHERE app_code = ? ORDER BY id DESC LIMIT 100",
+                            (app_code,)).fetchall()
+        return [{"author": r["author"], "note": r["note"], "date": r["created_at"]} for r in rows]
+    finally:
+        conn.close()
+
+
+def add_application_note(app_code, note, author):
+    conn = connect()
+    try:
+        with conn:
+            if not conn.execute("SELECT 1 FROM applications WHERE app_code = ?", (app_code,)).fetchone():
+                raise ApiError(404, "Application not found.")
+            conn.execute("INSERT INTO application_notes (app_code, author, note) VALUES (?, ?, ?)", (app_code, author, note))
+    finally:
+        conn.close()
+    return application_notes(app_code)[0]
 
 
 def citizen_applications(user_id):
@@ -665,7 +737,7 @@ def payment_admin_detail(txn_code):
         payer_info = {"name": "", "nid": mask_nid(nid), "phone": "", "email": "", "address": "",
                       "registered": "", "approval": "", "active": False}
     return {
-        "payment": payment_json(pay),
+        "payment": admin_payment_json(pay),
         "payer": payer_info,
         "application": application_json(app_row) if app_row else None,
         "applications": [application_json(r) for r in apps],
@@ -1241,6 +1313,42 @@ class Handler(BaseHTTPRequestHandler):
             if not data:
                 raise ApiError(404, "Payment not found.")
             return 200, data
+
+        review_match = re.fullmatch(r"/api/admin/payments/(TXN-\d+)/review", path)
+        if review_match:
+            if method != "POST":
+                raise ApiError(405, "Method not allowed.")
+            data = self._read_json()
+            decision = str(data.get("decision", "")).strip()
+            note = str(data.get("note", "")).strip()
+            if decision not in ("Verified", "Flagged"):
+                raise ApiError(400, "Please choose a valid review.", {"decision": "Choose Verified or Flagged."})
+            if len(note) > 300:
+                raise ApiError(400, "The note is too long.", {"note": "Keep the note under 300 characters."})
+            if decision == "Flagged" and not note:
+                raise ApiError(400, "A note is required when flagging.", {"note": "Write why this payment is flagged."})
+            actor = (admin_session_user(self) or {}).get("name", "Administrator")
+            txn = review_match.group(1)
+            old = review_payment(txn, decision, note, actor)
+            record_audit(actor, self.client_address[0], "Review", "Success",
+                         "Medium" if decision == "Flagged" else "Low", "%s - %s -> %s" % (txn, old, decision))
+            return 200, {"ok": True, "id": txn, "reviewStatus": decision}
+
+        note_match = re.fullmatch(r"/api/admin/applications/(APP-\d+)/notes", path)
+        if note_match:
+            app_code = note_match.group(1)
+            if method == "GET":
+                return 200, application_notes(app_code)
+            if method != "POST":
+                raise ApiError(405, "Method not allowed.")
+            data = self._read_json()
+            note = str(data.get("note", "")).strip()
+            if not note or len(note) > 500:
+                raise ApiError(400, "Please write a note (up to 500 characters).", {"note": "Write a note (up to 500 characters)."})
+            actor = (admin_session_user(self) or {}).get("name", "Administrator")
+            added = add_application_note(app_code, note, actor)
+            record_audit(actor, self.client_address[0], "Note", "Success", "Low", app_code)
+            return 201, added
 
         match = re.fullmatch(r"/api/admin/applications/(APP-\d+)/status", path)
         if match:

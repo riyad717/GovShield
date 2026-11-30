@@ -578,19 +578,43 @@
 
     <div class="adm">
 
-        <aside class="adm-side">
+        <aside class="adm-side" id="admSide">
 
             <div class="adm-brand">
                 Admin Console
                 <strong>GovShield</strong>
             </div>
 
-            <button class="adm-tab active" data-tab="overview">Overview</button>
-            <button class="adm-tab" data-tab="applications">Applications <span class="adm-count" id="cnt-applications">0</span></button>
-            <button class="adm-tab" data-tab="payments">Payments <span class="adm-count" id="cnt-payments">0</span></button>
-            <button class="adm-tab" data-tab="citizens">Citizens <span class="adm-count" id="cnt-citizens">0</span></button>
-            <button class="adm-tab" data-tab="activity">Activity log <span class="adm-count" id="cnt-activity">0</span></button>
-            <button class="adm-tab" data-tab="security">Security <span class="adm-count" id="cnt-security">0</span></button>
+            <nav class="adm-nav" aria-label="Administrator menu">
+
+                <div class="adm-group">
+                    <div class="adm-group-title">Main</div>
+                    <button class="adm-tab active" data-tab="overview"><span class="adm-ico" data-ico="overview"></span><span class="adm-tab-label">Overview</span></button>
+                </div>
+
+                <div class="adm-group">
+                    <div class="adm-group-title">Services</div>
+                        <button class="adm-tab" data-tab="applications"><span class="adm-ico" data-ico="applications"></span><span class="adm-tab-label">Applications</span> <span class="adm-count" id="cnt-applications">0</span></button>
+                        <button class="adm-tab" data-tab="payments"><span class="adm-ico" data-ico="payments"></span><span class="adm-tab-label">Payments</span> <span class="adm-count" id="cnt-payments">0</span></button>
+                        <button class="adm-tab" data-tab="reports"><span class="adm-ico" data-ico="reports"></span><span class="adm-tab-label">Reports</span></button>
+                </div>
+
+                <div class="adm-group">
+                    <div class="adm-group-title">People</div>
+                        <button class="adm-tab" data-tab="citizens"><span class="adm-ico" data-ico="citizens"></span><span class="adm-tab-label">Citizens</span> <span class="adm-count" id="cnt-citizens">0</span></button>
+                </div>
+
+                <div class="adm-group">
+                    <div class="adm-group-title">Monitoring</div>
+                        <button class="adm-tab" data-tab="activity"><span class="adm-ico" data-ico="activity"></span><span class="adm-tab-label">Activity log</span> <span class="adm-count" id="cnt-activity">0</span></button>
+                        <button class="adm-tab" data-tab="security"><span class="adm-ico" data-ico="security"></span><span class="adm-tab-label">Security</span> <span class="adm-count" id="cnt-security">0</span></button>
+                </div>
+
+                <div class="adm-group" data-group-items="admin">
+                    <div class="adm-group-title">Administration</div>
+                </div>
+
+            </nav>
 
             <div class="adm-side-foot">
                 <span class="adm-live-dot"></span>
@@ -602,14 +626,23 @@
         <main class="adm-main">
 
             <div class="adm-top">
+                <button class="adm-menu-btn" id="admMenuBtn" type="button" aria-controls="admSide" aria-expanded="false">
+                    <span class="adm-ico" data-ico="menu"></span><span>Menu</span>
+                </button>
                 <div>
-                    <h1>Admin Dashboard</h1>
+                    <h1 id="admPageTitle">Overview</h1>
                     <p>Every citizen action, live from the server</p>
                 </div>
-                <div class="adm-actions">
-                    <button class="adm-btn" id="admRefresh">Refresh</button>
-                    <button class="adm-btn" id="admExport">Export CSV</button>
-                    
+                <div class="adm-top-tools">
+                    <div class="adm-gsearch">
+                        <span class="adm-gsearch-ico" data-ico="search" aria-hidden="true"></span>
+                        <input class="adm-input" id="admSearch" type="search" placeholder="Search records   ( / )" autocomplete="off">
+                        <div class="adm-gresults" id="admSearchResults" hidden></div>
+                    </div>
+                    <div class="adm-actions">
+                        <button class="adm-btn" id="admRefresh">Refresh</button>
+                        <button class="adm-btn" id="admExport">Export CSV</button>
+                    </div>
                 </div>
             </div>
 
@@ -704,13 +737,15 @@
                     <select class="adm-select" id="app-service">
                         <option value="">All services</option>
                     </select>
+                    <label class="adm-field">From <input class="adm-input" id="app-from" type="date"></label>
+                    <label class="adm-field">To <input class="adm-input" id="app-to" type="date"></label>
                 </div>
 
                 <div class="adm-table-wrap">
                     <div class="adm-table-scroll">
                         <table class="adm-table">
                             <thead>
-                                <tr><th>Application</th><th>Applicant</th><th>NID</th><th>Service</th><th>Submitted</th><th>Status</th><th></th></tr>
+                                <tr><th>Application</th><th>Applicant</th><th>NID</th><th>Service</th><th>Submitted</th><th>Status</th><th>Fee</th><th></th></tr>
                             </thead>
                             <tbody id="app-body"></tbody>
                         </table>
@@ -731,18 +766,82 @@
                         <option>Nagad</option>
                         <option>Card</option>
                     </select>
+                    <select class="adm-select" id="pay-review">
+                        <option value="">All reviews</option>
+                        <option>Unreviewed</option>
+                        <option>Verified</option>
+                        <option>Flagged</option>
+                    </select>
+                    <label class="adm-field">From <input class="adm-input" id="pay-from" type="date"></label>
+                    <label class="adm-field">To <input class="adm-input" id="pay-to" type="date"></label>
                 </div>
 
                 <div class="adm-table-wrap">
                     <div class="adm-table-scroll">
                         <table class="adm-table">
                             <thead>
-                                <tr><th>Transaction</th><th>Type</th><th>Reference</th><th>Method</th><th class="num">Amount</th><th>Status</th><th>Date</th></tr>
+                                <tr><th>Transaction</th><th>Type</th><th>Reference</th><th>Method</th><th class="num">Amount</th><th>Status</th><th>Review</th><th>Date</th></tr>
                             </thead>
                             <tbody id="pay-body"></tbody>
                         </table>
                     </div>
                     <div class="adm-foot"><span class="adm-totals" id="pay-totals"></span><span id="pay-pager"></span></div>
+                </div>
+
+            </section>
+
+            <!-- ============ REPORTS ============ -->
+            <section class="adm-pane" data-pane="reports">
+
+                <div class="adm-toolbar">
+                    <label class="adm-field">From <input class="adm-input" id="rep-from" type="date"></label>
+                    <label class="adm-field">To <input class="adm-input" id="rep-to" type="date"></label>
+                    <button class="adm-btn small" id="rep-clear" type="button">Reset dates</button>
+                    <span class="adm-note" style="padding:0 6px;text-align:left" id="rep-range"></span>
+                </div>
+
+                <div class="adm-kpis" id="rep-kpis"></div>
+
+                <div class="adm-grid2 even">
+                    <div class="adm-card">
+                        <h3>Applications by service <button class="adm-btn small" data-report-csv="services" type="button">CSV</button></h3>
+                        <div class="adm-table-scroll" style="max-height:340px">
+                            <table class="adm-table">
+                                <thead><tr><th>Service</th><th class="num">Total</th><th class="num">Pending</th><th class="num">Processing</th><th class="num">Approved</th><th class="num">Rejected</th></tr></thead>
+                                <tbody id="rep-services"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="adm-card">
+                        <h3>Payments by bill or fee type <button class="adm-btn small" data-report-csv="types" type="button">CSV</button></h3>
+                        <div class="adm-table-scroll" style="max-height:340px">
+                            <table class="adm-table">
+                                <thead><tr><th>Type</th><th class="num">Count</th><th class="num">Amount</th><th class="num">Verified</th><th class="num">Flagged</th></tr></thead>
+                                <tbody id="rep-types"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="adm-grid2 even">
+                    <div class="adm-card">
+                        <h3>Payments by method <button class="adm-btn small" data-report-csv="methods" type="button">CSV</button></h3>
+                        <div class="adm-table-scroll" style="max-height:300px">
+                            <table class="adm-table">
+                                <thead><tr><th>Method</th><th class="num">Count</th><th class="num">Amount</th></tr></thead>
+                                <tbody id="rep-methods"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="adm-card">
+                        <h3>Daily totals <button class="adm-btn small" data-report-csv="daily" type="button">CSV</button></h3>
+                        <div class="adm-table-scroll" style="max-height:300px">
+                            <table class="adm-table">
+                                <thead><tr><th>Date</th><th class="num">Applications</th><th class="num">Payments</th><th class="num">Collected</th></tr></thead>
+                                <tbody id="rep-daily"></tbody>
+                            </table>
+                        </div>
+                    </div>
                 </div>
 
             </section>
@@ -783,6 +882,8 @@
                         <option>Payment</option>
                         <option>Document</option>
                         <option>Status</option>
+                        <option>Review</option>
+                        <option>Note</option>
                         <option>Admin login</option>
                         <option>Admin logout</option>
                     </select>
@@ -841,6 +942,8 @@
         </main>
 
     </div>
+
+    <div class="adm-scrim" id="admScrim" hidden></div>
 
     <!-- application details -->
     <div class="adm-modal" id="app-modal" hidden>

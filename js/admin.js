@@ -10,6 +10,14 @@ const ADM_STATUS_COLORS = { Pending: "#f59e0b", Processing: "#0284c7", Approved:
 const ADM_METHOD_COLORS = { bKash: "#e2136e", Nagad: "#f97316", Card: "#0f3d5e" };
 const ADM_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
+const ADM_REVIEW_CLASS = { Unreviewed: "muted", Verified: "ok", Flagged: "bad" };
+const ADM_REPORT_SETS = {
+    services: { name: "services", headers: ["Service", "Total", "Pending", "Processing", "Approved", "Rejected"] },
+    types: { name: "payments-by-type", headers: ["Type", "Count", "Amount (BDT)", "Verified", "Flagged"] },
+    methods: { name: "payments-by-method", headers: ["Method", "Count", "Amount (BDT)"] },
+    daily: { name: "daily-totals", headers: ["Date", "Applications", "Payments", "Collected (BDT)"] }
+};
+
 let admData = { overview: null, applications: [], payments: [], citizens: [], audit: [] };
 let admTab = "overview";
 let admPage = { applications: 1, payments: 1, activity: 1 };
@@ -63,6 +71,66 @@ function admToast(text, ok) {
     clearTimeout(admToast.timer);
     admToast.timer = setTimeout(function () { box.hidden = true; }, 3200);
 }
+
+/* ---------- icons: one set for the whole menu, drawn inline (no image files) ---------- */
+
+const ADM_ICONS = {
+    overview: '<rect x="3" y="3" width="7.5" height="7.5" rx="1.8"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.8"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.8"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.8"/>',
+    applications: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+    payments: '<rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19M6.5 15h4"/>',
+    reports: '<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>',
+    citizens: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 6.5M18.5 20a6.5 6.5 0 0 0-3-5.5"/>',
+    activity: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4" cy="6" r="1.2"/><circle cx="4" cy="12" r="1.2"/><circle cx="4" cy="18" r="1.2"/>',
+    security: '<path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.2-7.5 9.5-4.3-1.3-7.5-4.9-7.5-9.5V6z"/><path d="M9 12l2 2 4-4"/>',
+    settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+    menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+    search: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>'
+};
+
+function admIcon(name) {
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ADM_ICONS[name] || "") + "</svg>";
+}
+
+function admApplyIcons() {
+    document.querySelectorAll("#admin [data-ico]").forEach(function (el) { el.innerHTML = admIcon(el.dataset.ico); });
+}
+
+/* numbers count up to their new value (skipped when the user asks for less motion) */
+function admCountTo(id, target) {
+    const el = admEl(id);
+    if (!el) return;
+    const end = Number(target || 0);
+    const start = Number(el.dataset.value || 0);
+    el.dataset.value = String(end);
+    cancelAnimationFrame(el.countFrame);
+    if (start === end || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        el.textContent = admNum(end);
+        return;
+    }
+    const began = performance.now();
+    const step = function (now) {
+        const t = Math.min(1, (now - began) / 650);
+        const eased = 1 - Math.pow(1 - t, 3);
+        el.textContent = admNum(Math.round(start + (end - start) * eased));
+        if (t < 1) el.countFrame = requestAnimationFrame(step);
+    };
+    el.countFrame = requestAnimationFrame(step);
+}
+
+/* dates are "YYYY-MM-DD..." text, so plain comparison works for a from/to range */
+function admInRange(value, from, to) {
+    const day = String(value || "").slice(0, 10);
+    return (!from || day >= from) && (!to || day <= to);
+}
+
+/* the menu drawer on phones */
+function admSetMenu(open) {
+    admEl("admin").classList.toggle("menu-open", open);
+    admEl("admMenuBtn").setAttribute("aria-expanded", open ? "true" : "false");
+    admEl("admScrim").hidden = !open;
+}
+
+function admCloseMenu() { admSetMenu(false); }
 
 /* pagination: returns the rows for the current page plus the info needed to draw the pager */
 function admSlice(rows, tab) {
@@ -152,6 +220,7 @@ function admRender() {
     if (admTab === "payments") admRenderPayments();
     if (admTab === "citizens") admRenderCitizens();
     if (admTab === "activity") admRenderActivity();
+    if (admTab === "reports") admRenderReports();
     if (admTab === "security") admRenderSecurity();
 }
 
@@ -197,17 +266,17 @@ function admRenderOverview() {
     const o = admData.overview;
     if (!o) return;
 
-    admSet("kpi-citizens", admNum(o.citizens));
+    admCountTo("kpi-citizens", o.citizens);
     admSet("kpi-citizens-sub", "active accounts");
-    admSet("kpi-applications", admNum(o.applications));
+    admCountTo("kpi-applications", o.applications);
     admSet("kpi-applications-sub", admNum(o.pending) + " waiting · " + admNum(o.applicationsToday) + " today");
-    admSet("kpi-payments", admNum(o.payments));
+    admCountTo("kpi-payments", o.payments);
     admSet("kpi-payments-sub", admMoney(o.paymentsTotal) + " collected");
-    admSet("kpi-logins", admNum(o.loginsToday));
+    admCountTo("kpi-logins", o.loginsToday);
     admSet("kpi-logins-sub", "successful logins today");
-    admSet("kpi-failed", admNum(o.failedToday));
+    admCountTo("kpi-failed", o.failedToday);
     admSet("kpi-failed-sub", "failed attempts today");
-    admSet("kpi-alerts", admNum(o.alerts));
+    admCountTo("kpi-alerts", o.alerts);
     admSet("kpi-alerts-sub", "high-severity events");
 
     const s = o.series;
@@ -281,17 +350,21 @@ function admRenderApplications() {
     const q = admEl("app-search").value.trim().toLowerCase();
     const status = admEl("app-status").value;
     const service = admEl("app-service").value;
+    const from = admEl("app-from").value;
+    const to = admEl("app-to").value;
     const rows = admData.applications.filter(function (a) {
         const text = (a.id + " " + a.name + " " + a.service + " " + a.address).toLowerCase();
-        return (!q || text.includes(q)) && (!status || a.status === status) && (!service || a.service === service);
+        return (!q || text.includes(q)) && (!status || a.status === status) && (!service || a.service === service)
+            && admInRange(a.date, from, to);
     });
     const info = admSlice(rows, "applications");
     admEl("app-body").innerHTML = info.items.length ? info.items.map(function (a) {
         return '<tr data-open="' + escapeHtml(a.id) + '"><td><strong>' + escapeHtml(a.id) + "</strong></td><td>" +
             escapeHtml(a.name) + "</td><td>" + escapeHtml(a.nid) + "</td><td>" + escapeHtml(a.service) + "</td><td>" +
-            escapeHtml(admDate(a.date)) + "</td><td>" + statusBadge(a.status) + '</td><td><button class="adm-btn small" data-open="' +
+            escapeHtml(admDate(a.date)) + "</td><td>" + statusBadge(a.status) + "</td><td>" +
+            (a.paid ? admPill("Paid", "ok") : admPill("Not paid", "muted")) + '</td><td><button class="adm-btn small" data-open="' +
             escapeHtml(a.id) + '">Open</button></td></tr>';
-    }).join("") : emptyRow(7, "No applications match the filters.");
+    }).join("") : emptyRow(8, "No applications match the filters.");
     admEl("app-pager").innerHTML = admPagerHtml(info, "applications");
 }
 
@@ -300,18 +373,135 @@ function admRenderApplications() {
 function admRenderPayments() {
     const q = admEl("pay-search").value.trim().toLowerCase();
     const method = admEl("pay-method").value;
+    const review = admEl("pay-review").value;
+    const from = admEl("pay-from").value;
+    const to = admEl("pay-to").value;
     const rows = admData.payments.filter(function (p) {
-        return (!q || (p.id + " " + p.reference + " " + p.type).toLowerCase().includes(q)) && (!method || p.method === method);
+        return (!q || (p.id + " " + p.reference + " " + p.type).toLowerCase().includes(q))
+            && (!method || p.method === method)
+            && (!review || (p.reviewStatus || "Unreviewed") === review)
+            && admInRange(p.date, from, to);
     });
     const info = admSlice(rows, "payments");
     const sum = rows.reduce(function (total, p) { return total + Number(p.amount); }, 0);
     admEl("pay-body").innerHTML = info.items.length ? info.items.map(function (p) {
+        const rv = p.reviewStatus || "Unreviewed";
         return '<tr data-pay="' + escapeHtml(p.id) + '"><td><strong>' + escapeHtml(p.id) + "</strong></td><td>" + escapeHtml(p.type) + "</td><td>" +
             escapeHtml(p.reference) + "</td><td>" + admPill(p.method, "act") + '</td><td class="num">' +
-            escapeHtml(admMoney(p.amount)) + "</td><td>" + statusBadge(p.status) + "</td><td>" + escapeHtml(admDate(p.date)) + "</td></tr>";
-    }).join("") : emptyRow(7, "No payments match the filters.");
+            escapeHtml(admMoney(p.amount)) + "</td><td>" + statusBadge(p.status) + "</td><td>" +
+            admPill(rv, ADM_REVIEW_CLASS[rv] || "muted") + "</td><td>" + escapeHtml(admDate(p.date)) + "</td></tr>";
+    }).join("") : emptyRow(8, "No payments match the filters.");
     admSet("pay-totals", admNum(rows.length) + " payments · " + admMoney(sum));
     admEl("pay-pager").innerHTML = admPagerHtml(info, "payments");
+}
+
+/* ----- reports: one set of totals feeds the cards, the tables and the CSV files ----- */
+
+function admReportRange() {
+    const from = admEl("rep-from").value;
+    const to = admEl("rep-to").value;
+    return {
+        from: from,
+        to: to,
+        apps: admData.applications.filter(function (a) { return admInRange(a.date, from, to); }),
+        pays: admData.payments.filter(function (p) { return admInRange(p.date, from, to); })
+    };
+}
+
+function admAggregate(apps, pays) {
+    const services = {}, types = {}, methods = {}, days = {};
+    const dayRow = function (d) {
+        const key = String(d || "").slice(0, 10);
+        return days[key] || (days[key] = { apps: 0, pays: 0, amount: 0 });
+    };
+    apps.forEach(function (a) {
+        const s = services[a.service] || (services[a.service] = { total: 0, Pending: 0, Processing: 0, Approved: 0, Rejected: 0 });
+        s.total += 1;
+        s[a.status] = (s[a.status] || 0) + 1;
+        dayRow(a.date).apps += 1;
+    });
+    pays.forEach(function (p) {
+        const t = types[p.type] || (types[p.type] = { count: 0, amount: 0, verified: 0, flagged: 0 });
+        t.count += 1;
+        t.amount += Number(p.amount);
+        if (p.reviewStatus === "Verified") t.verified += 1;
+        if (p.reviewStatus === "Flagged") t.flagged += 1;
+        const m = methods[p.method] || (methods[p.method] = { count: 0, amount: 0 });
+        m.count += 1;
+        m.amount += Number(p.amount);
+        const d = dayRow(p.date);
+        d.pays += 1;
+        d.amount += Number(p.amount);
+    });
+    return {
+        services: Object.keys(services).sort().map(function (n) { const s = services[n]; return [n, s.total, s.Pending, s.Processing, s.Approved, s.Rejected]; }),
+        types: Object.keys(types).sort().map(function (n) { const t = types[n]; return [n, t.count, t.amount, t.verified, t.flagged]; }),
+        methods: Object.keys(methods).sort().map(function (n) { const m = methods[n]; return [n, m.count, m.amount]; }),
+        daily: Object.keys(days).sort().reverse().map(function (d) { const x = days[d]; return [d, x.apps, x.pays, x.amount]; })
+    };
+}
+
+function admRenderReports() {
+    const r = admReportRange();
+    const agg = admAggregate(r.apps, r.pays);
+    const sum = r.pays.reduce(function (total, p) { return total + Number(p.amount); }, 0);
+    const count = function (status) { return r.apps.filter(function (a) { return a.status === status; }).length; };
+    const flagged = r.pays.filter(function (p) { return p.reviewStatus === "Flagged"; }).length;
+    admSet("rep-range", r.from || r.to ? "Showing " + (r.from || "the start") + " to " + (r.to || "today") : "Showing all dates");
+    admEl("rep-kpis").innerHTML = [
+        ["Applications", admNum(r.apps.length), "#0284c7"],
+        ["Approved", admNum(count("Approved")), "#16a34a"],
+        ["Awaiting decision", admNum(count("Pending") + count("Processing")), "#f59e0b"],
+        ["Payments", admNum(r.pays.length), "#7c3aed"],
+        ["Collected", admMoney(sum), "#0ea5e9"],
+        ["Flagged payments", admNum(flagged), "#dc2626"]
+    ].map(function (k) {
+        return '<div class="adm-kpi" style="--c:' + k[2] + '"><div class="adm-kpi-label">' + k[0] +
+            '</div><div class="adm-kpi-value adm-kpi-text">' + k[1] + "</div></div>";
+    }).join("");
+    admEl("rep-services").innerHTML = agg.services.length ? agg.services.map(function (row) {
+        return "<tr><td><strong>" + escapeHtml(row[0]) + "</strong></td>" + row.slice(1).map(function (v) {
+            return '<td class="num">' + admNum(v) + "</td>";
+        }).join("") + "</tr>";
+    }).join("") : emptyRow(6, "No applications in this range.");
+    admEl("rep-types").innerHTML = agg.types.length ? agg.types.map(function (row) {
+        return "<tr><td><strong>" + escapeHtml(row[0]) + '</strong></td><td class="num">' + admNum(row[1]) +
+            '</td><td class="num">' + escapeHtml(admMoney(row[2])) + '</td><td class="num">' + admNum(row[3]) +
+            '</td><td class="num">' + admNum(row[4]) + "</td></tr>";
+    }).join("") : emptyRow(5, "No payments in this range.");
+    admEl("rep-methods").innerHTML = agg.methods.length ? agg.methods.map(function (row) {
+        return "<tr><td><strong>" + escapeHtml(row[0]) + '</strong></td><td class="num">' + admNum(row[1]) +
+            '</td><td class="num">' + escapeHtml(admMoney(row[2])) + "</td></tr>";
+    }).join("") : emptyRow(3, "No payments in this range.");
+    admEl("rep-daily").innerHTML = agg.daily.length ? agg.daily.map(function (row) {
+        return "<tr><td>" + escapeHtml(admDate(row[0])) + '</td><td class="num">' + admNum(row[1]) +
+            '</td><td class="num">' + admNum(row[2]) + '</td><td class="num">' + escapeHtml(admMoney(row[3])) + "</td></tr>";
+    }).join("") : emptyRow(4, "No activity in this range.");
+}
+
+function admReportCsv(key) {
+    const set = ADM_REPORT_SETS[key];
+    if (!set) return;
+    const r = admReportRange();
+    const agg = admAggregate(r.apps, r.pays);
+    const range = (r.from || "all") + "-to-" + (r.to || "today");
+    admCsvDownload("govshield-" + set.name + "-" + range, set.headers, agg[key]);
+}
+
+function admCsvDownload(fileName, headers, rows) {
+    const lines = [headers.map(admCsvCell).join(",")].concat(rows.map(function (row) {
+        return row.map(admCsvCell).join(",");
+    }));
+    const blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = fileName + ".csv";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    admToast("CSV exported: " + admNum(rows.length) + " rows", true);
 }
 
 /* ----- citizens ----- */
@@ -383,6 +573,9 @@ function admShowTab(name) {
     admTab = name;
     document.querySelectorAll("#admin .adm-tab").forEach(function (b) { b.classList.toggle("active", b.dataset.tab === name); });
     document.querySelectorAll("#admin .adm-pane").forEach(function (p) { p.classList.toggle("active", p.dataset.pane === name); });
+    const label = document.querySelector('#admin .adm-tab[data-tab="' + name + '"] .adm-tab-label');
+    admSet("admPageTitle", label ? label.textContent : "Overview");
+    admCloseMenu();
     admRender();
 }
 
@@ -409,17 +602,43 @@ function admOpenApp(id) {
 
     const related = admData.audit.filter(function (e) { return (e.detail || "").split(" ")[0] === id; }).slice(0, 15);
 
+    const checks = [
+        a.paid ? ["ok", "Service fee paid"] : ["warn", "No fee payment on record"],
+        !a.paid ? ["muted", "No payment to review"]
+            : a.paymentReview === "Verified" ? ["ok", "Payment verified"]
+            : a.paymentReview === "Flagged" ? ["bad", "Payment flagged"]
+            : ["warn", "Payment waiting for review"],
+        a.notes > 0 ? ["ok", a.notes + (a.notes === 1 ? " officer note" : " officer notes")] : ["muted", "No officer note yet"]
+    ];
+    const approvedUnpaid = a.status === "Approved" && !a.paid
+        ? '<p class="adm-warn-line">Approved without a fee on record. Check this before anything is issued.</p>' : "";
+    const paymentLink = a.paymentId
+        ? '<div class="adm-pay-link"><span>Linked payment <strong>' + escapeHtml(a.paymentId) + "</strong> " +
+          admPill(a.paymentReview || "Unreviewed", ADM_REVIEW_CLASS[a.paymentReview || "Unreviewed"] || "muted") +
+          '</span><button class="adm-btn small" data-pay="' + escapeHtml(a.paymentId) + '">Open payment</button></div>'
+        : "";
+
     admEl("app-modal-body").innerHTML =
         '<h2 id="app-modal-title" style="color:#0f3d5e;margin:0">' + escapeHtml(a.id) + "</h2>" +
         '<div style="margin-top:8px">' + statusBadge(a.status) + ' <span style="color:#64748b;margin-left:8px">' + escapeHtml(a.service) + "</span></div>" +
         timeline +
         '<div class="adm-info">' + admInfo("Applicant", a.name) + admInfo("NID (masked)", a.nid) +
         admInfo("Submitted", admDate(a.date)) + admInfo("Address", a.address || "-") + "</div>" +
+        '<div class="adm-section-title">Checks before a decision</div>' +
+        '<div class="adm-checks">' + checks.map(function (c) {
+            return '<span class="adm-check ' + c[0] + '">' + escapeHtml(c[1]) + "</span>";
+        }).join("") + "</div>" +
+        approvedUnpaid + paymentLink +
         '<div class="adm-status-row"><strong>Change status</strong>' +
         '<select class="adm-select" id="app-new-status">' + ADM_STATUSES.map(function (s) {
             return "<option" + (s === a.status ? " selected" : "") + ">" + s + "</option>";
         }).join("") + "</select>" +
         '<button class="adm-btn primary" id="app-save-status">Save status</button></div>' +
+        '<div class="adm-section-title">Officer notes</div>' +
+        '<div class="adm-notes" id="app-notes"><p class="adm-note" style="padding:8px 0">Loading notes...</p></div>' +
+        '<div class="adm-note-form"><textarea class="adm-input" id="app-note-text" rows="2" maxlength="500" ' +
+        'placeholder="Internal note for officers. The citizen cannot see it."></textarea>' +
+        '<button class="adm-btn small primary" id="app-add-note" type="button">Add note</button></div>' +
         '<div class="adm-section-title">Activity for this application</div>' +
         (related.length
             ? '<ul class="adm-related">' + related.map(function (e) {
@@ -429,6 +648,7 @@ function admOpenApp(id) {
             : '<p class="adm-note" style="padding:12px 0">No activity recorded yet.</p>');
 
     admEl("app-modal").hidden = false;
+    admLoadNotes(id);
 }
 
 function admCloseApp() {
@@ -485,7 +705,7 @@ function admExport() {
             rows: admData.audit.map(function (e) { return [e.time, e.user, e.ip, e.action, e.detail, e.result, e.severity]; })
         }
     };
-    const key = sets[admTab] ? admTab : "activity";
+    const key = sets[admTab] ? admTab : (admTab === "reports" ? "payments" : "activity");
     const data = sets[key];
     const lines = [data.headers.map(admCsvCell).join(",")].concat(data.rows.map(function (r) {
         return r.map(admCsvCell).join(",");
@@ -500,6 +720,87 @@ function admExport() {
     link.remove();
     setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
     admToast("CSV exported: " + admNum(data.rows.length) + " rows", true);
+}
+
+/* ---------- officer notes ---------- */
+
+async function admLoadNotes(id) {
+    const box = admEl("app-notes");
+    if (!box) return;
+    try {
+        const notes = await adminRequest("/api/admin/applications/" + encodeURIComponent(id) + "/notes");
+        if (admOpenId !== id) return;          // the window was closed or moved to another application
+        box.innerHTML = notes.length
+            ? '<ul class="adm-related">' + notes.map(function (n) {
+                return "<li><span><strong>" + escapeHtml(n.author) + "</strong> · " + escapeHtml(n.note) + "</span><span>" +
+                    escapeHtml(admDate(n.date)) + "</span></li>";
+              }).join("") + "</ul>"
+            : '<p class="adm-note" style="padding:8px 0">No notes yet.</p>';
+    } catch (error) {
+        box.innerHTML = '<p class="adm-note" style="padding:8px 0">' + escapeHtml(error.message) + "</p>";
+    }
+}
+
+async function admAddNote() {
+    const id = admOpenId;
+    const field = admEl("app-note-text");
+    const note = field ? field.value.trim() : "";
+    if (!id || !note) { admToast("Write a note first.", false); return; }
+    const button = admEl("app-add-note");
+    if (button) button.disabled = true;
+    try {
+        await adminRequest("/api/admin/applications/" + encodeURIComponent(id) + "/notes", { method: "POST", body: { note: note } });
+        admToast("Note added to " + id, true);
+        await admLoad();
+        if (admOpenId === id) admOpenApp(id);     // redraw with the new note count
+    } catch (error) {
+        admToast(error.message, false);
+        if (button) button.disabled = false;
+    }
+}
+
+/* ---------- search across applications, payments and citizens ---------- */
+
+function admSearchRun(query) {
+    const box = admEl("admSearchResults");
+    const q = query.trim().toLowerCase();
+    if (q.length < 2) { box.hidden = true; box.innerHTML = ""; return; }
+    const hits = [];
+    admData.applications.forEach(function (a) {
+        if ((a.id + " " + a.name + " " + a.service).toLowerCase().includes(q)) {
+            hits.push({ type: "app", id: a.id, kind: "Application", title: a.id, sub: a.name + " · " + a.service });
+        }
+    });
+    admData.payments.forEach(function (p) {
+        if ((p.id + " " + p.reference + " " + p.type).toLowerCase().includes(q)) {
+            hits.push({ type: "pay", id: p.id, kind: "Payment", title: p.id, sub: p.type + " · " + admMoney(p.amount) });
+        }
+    });
+    admData.citizens.forEach(function (c) {
+        if (c.name.toLowerCase().includes(q)) {
+            hits.push({ type: "cit", id: c.name, kind: "Citizen", title: c.name, sub: "NID " + c.nid });
+        }
+    });
+    box.innerHTML = hits.length
+        ? hits.slice(0, 8).map(function (h) {
+            return '<button type="button" class="adm-gresult" data-search-type="' + h.type + '" data-search-id="' + escapeHtml(h.id) + '">' +
+                '<span class="adm-gkind">' + h.kind + '</span><span class="adm-gtitle">' + escapeHtml(h.title) + "</span>" +
+                '<span class="adm-gsub">' + escapeHtml(h.sub) + "</span></button>";
+          }).join("") + (hits.length > 8 ? '<div class="adm-gmore">' + (hits.length - 8) + " more · type more letters to narrow down</div>" : "")
+        : '<div class="adm-gmore">Nothing found.</div>';
+    box.hidden = false;
+}
+
+function admSearchPick(type, id) {
+    admEl("admSearch").value = "";
+    admEl("admSearchResults").hidden = true;
+    if (type === "app") admOpenApp(id);
+    else if (type === "pay") admPayOpen(id);
+    else {
+        admEl("cit-search").value = id;
+        admPage.citizens = 1;
+        admShowTab("citizens");
+    }
 }
 
 /* ---------- page lifecycle ---------- */
@@ -571,6 +872,7 @@ async function adminLogout() {
 }
 
 document.addEventListener("DOMContentLoaded", function () {
+    admApplyIcons();
     document.querySelectorAll("#admin .adm-tab").forEach(function (button) {
         button.addEventListener("click", function () { admShowTab(button.dataset.tab); });
     });
@@ -578,20 +880,30 @@ document.addEventListener("DOMContentLoaded", function () {
     // every filter box resets its table to page 1 and redraws
     const filters = {
         "app-search": "applications", "app-status": "applications", "app-service": "applications",
-        "pay-search": "payments", "pay-method": "payments",
+        "app-from": "applications", "app-to": "applications",
+        "pay-search": "payments", "pay-method": "payments", "pay-review": "payments",
+        "pay-from": "payments", "pay-to": "payments",
         "cit-search": "citizens",
-        "act-user": "activity", "act-action": "activity", "act-result": "activity"
+        "act-user": "activity", "act-action": "activity", "act-result": "activity",
+        "rep-from": "reports", "rep-to": "reports"
     };
     Object.keys(filters).forEach(function (id) {
         const tab = filters[id];
         const el = admEl(id);
         const redraw = function () { admPage[tab] = 1; admRender(); };
-        // text boxes redraw while typing; dropdowns redraw when a choice is made.
+        // text boxes redraw while typing; dropdowns and dates redraw when a choice is made.
         // Not on blur: that rebuilds the table under the mouse and swallows the next click.
         el.addEventListener(el.tagName === "SELECT" ? "change" : "input", redraw);
     });
+    admEl("rep-clear").addEventListener("click", function () {
+        admEl("rep-from").value = "";
+        admEl("rep-to").value = "";
+        admRender();
+    });
 
     admEl("admin").addEventListener("click", function (event) {
+        const reportCsv = event.target.closest("[data-report-csv]");
+        if (reportCsv) { admReportCsv(reportCsv.dataset.reportCsv); return; }
         const pageButton = event.target.closest("[data-page]");
         if (pageButton) {
             const parts = pageButton.dataset.page.split(":");
@@ -605,6 +917,19 @@ document.addEventListener("DOMContentLoaded", function () {
         if (activityButton) { admShowActivityFor(activityButton.dataset.activity); }
     });
 
+    admEl("admMenuBtn").addEventListener("click", function () {
+        admSetMenu(!admEl("admin").classList.contains("menu-open"));
+    });
+    admEl("admScrim").addEventListener("click", admCloseMenu);
+    admEl("admSearch").addEventListener("input", function (event) { admSearchRun(event.target.value); });
+    admEl("admSearchResults").addEventListener("click", function (event) {
+        const hit = event.target.closest("[data-search-type]");
+        if (hit) admSearchPick(hit.dataset.searchType, hit.dataset.searchId);
+    });
+    document.addEventListener("click", function (event) {
+        if (!event.target.closest(".adm-gsearch")) admEl("admSearchResults").hidden = true;
+    });
+
     admEl("adminLoginForm").addEventListener("submit", adminLogin);
     admEl("admLogout").addEventListener("click", adminLogout);
     adminBoot();
@@ -616,8 +941,18 @@ document.addEventListener("DOMContentLoaded", function () {
     });
     admEl("app-modal-body").addEventListener("click", function (event) {
         if (event.target.closest("#app-save-status")) admSaveStatus();
+        if (event.target.closest("#app-add-note")) admAddNote();
     });
     document.addEventListener("keydown", function (event) {
-        if (event.key === "Escape" && !admEl("app-modal").hidden) admCloseApp();
+        const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+        if (event.key === "/" && !typing && !admEl("admin").hidden) {
+            event.preventDefault();
+            admEl("admSearch").focus();
+        }
+        if (event.key === "Escape") {
+            if (!admEl("app-modal").hidden) admCloseApp();
+            admCloseMenu();
+            admEl("admSearchResults").hidden = true;
+        }
     });
 });

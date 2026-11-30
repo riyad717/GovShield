@@ -463,9 +463,11 @@ function mgmtInject() {
     const tab = document.createElement("button");
     tab.className = "adm-tab";
     tab.dataset.tab = "management";
-    tab.textContent = "Management";
+    tab.innerHTML = '<span class="adm-ico">' + admIcon("settings") + '</span><span class="adm-tab-label">Management</span>';
     tab.addEventListener("click", function () { admShowTab("management"); mgmtRender(); });
-    aside.insertBefore(tab, aside.querySelector(".adm-side-foot"));
+    const group = aside.querySelector('[data-group-items="admin"]');
+    if (group) group.appendChild(tab);
+    else aside.insertBefore(tab, aside.querySelector(".adm-side-foot"));
 
     const pane = document.createElement("div");
     pane.className = "adm-pane";

@@ -77,6 +77,21 @@ function admPayKv(label, value) {
     return '<div class="adm-pay-kv"><span>' + escapeHtml(label) + "</span><strong>" + escapeHtml(value || "-") + "</strong></div>";
 }
 
+/* Review block: the officer verifies the payment or flags it with a note. */
+function admPayReviewHtml(p) {
+    const state = p.reviewStatus || "Unreviewed";
+    const who = p.reviewedBy
+        ? '<span class="adm-note">by ' + escapeHtml(p.reviewedBy) + " on " + escapeHtml(admDate(p.reviewedAt)) + "</span>" : "";
+    return '<div class="adm-review">' +
+        '<div class="adm-review-state">' + admPill(state, ADM_REVIEW_CLASS[state] || "muted") + who + "</div>" +
+        (p.reviewNote ? '<p class="adm-review-note">' + escapeHtml(p.reviewNote) + "</p>" : "") +
+        '<textarea class="adm-input" id="pay-review-note" rows="2" maxlength="300" placeholder="Officer note (required when flagging)"></textarea>' +
+        '<div class="adm-pay-actions">' +
+        '<button class="adm-btn small primary" type="button" data-review="Verified" data-txn="' + escapeHtml(p.id) + '">Mark verified</button>' +
+        '<button class="adm-btn small danger" type="button" data-review="Flagged" data-txn="' + escapeHtml(p.id) + '">Flag for review</button>' +
+        "</div></div>";
+}
+
 function admPayHtml(d) {
     const p = d.payment;
     const payer = d.payer;
@@ -108,6 +123,7 @@ function admPayHtml(d) {
         + admPayKv("Full name", payer.name) + admPayKv("NID (masked)", payer.nid) + admPayKv("Phone (masked)", payer.phone)
         + admPayKv("Email", payer.email) + admPayKv("Address", payer.address) + admPayKv("Registered", admDate(payer.registered))
         + admPayKv("Account", payer.active ? "Active" : "Disabled") + admPayKv("Approval", payer.approval) + "</div>"
+        + '<div class="adm-pay-title">Review</div>' + admPayReviewHtml(p)
         + '<div class="adm-pay-title">Linked application</div>' + linked
         + '<div class="adm-pay-title">Applications by this payer</div>'
         + (appRows ? '<div class="adm-table-wrap"><table class="adm-table"><thead><tr><th>Application</th><th>Service</th><th>Status</th><th>Submitted</th><th>Fee</th></tr></thead><tbody>'
@@ -129,6 +145,27 @@ async function admPayOpen(txn) {
     }
 }
 
+async function admReviewPayment(txn, decision) {
+    const field = admEl("pay-review-note");
+    const note = field ? field.value.trim() : "";
+    if (decision === "Flagged" && !note) {
+        admToast("Write why this payment is flagged, then press the button again.", false);
+        if (field) field.focus();
+        return;
+    }
+    try {
+        await adminRequest("/api/admin/payments/" + encodeURIComponent(txn) + "/review", {
+            method: "POST",
+            body: { decision: decision, note: note }
+        });
+        admToast(txn + (decision === "Verified" ? " marked verified" : " flagged for review"), true);
+        await admLoad();
+        admPayOpen(txn);
+    } catch (error) {
+        admToast(error.message, false);
+    }
+}
+
 document.addEventListener("DOMContentLoaded", function () {
     const payBody = admEl("pay-body");
     if (payBody) payBody.addEventListener("click", function (event) {
@@ -139,6 +176,8 @@ document.addEventListener("DOMContentLoaded", function () {
     if (modalBody) modalBody.addEventListener("click", function (event) {
         const payRow = event.target.closest("[data-pay]");
         if (payRow) { admPayOpen(payRow.dataset.pay); return; }
+        const review = event.target.closest("[data-review]");
+        if (review) { admReviewPayment(review.dataset.txn, review.dataset.review); return; }
         const doc = event.target.closest("[data-pay-doc]");
         if (doc) admPayDownload(doc.dataset.payDoc);
     });
