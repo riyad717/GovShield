@@ -45,6 +45,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 import citizen_extras                       # sign-up with phone code, profile photo, application form
+import pdf_document                         # PDF files for receipts, invoices and approved documents
 import sms_gateway                          # SMS provider settings and one-time codes
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -64,7 +65,12 @@ ACTIVITY_ACTIONS = ("Track", "Document")     # citizen actions the portal report
 
 SERVICES = ["Birth Certificate", "Citizenship Certificate", "Trade Licence", "Other Certificate"]
 PAYMENT_TYPES = ["Tax", "Electricity Bill", "Water Bill", "Gas Bill"]
-PAYMENT_METHODS = ["bKash", "Nagad", "Card"]
+PAYMENT_METHODS = ["bKash", "Nagad", "Card", "Wallet"]     # Wallet = the citizen's demo balance ("My balance")
+# demo balance limits in BDT (no real money is moved anywhere)
+WALLET_TOPUP_METHODS = ["bKash", "Nagad", "Card"]
+WALLET_MIN_LOAD = 10
+WALLET_MAX_LOAD = 50000
+WALLET_MAX_BALANCE = 500000
 # service fee in BDT, charged when the application is submitted (demo values, change here)
 SERVICE_FEES = {"Birth Certificate": 400, "Citizenship Certificate": 500, "Trade Licence": 500, "Other Certificate": 400}
 
@@ -111,7 +117,7 @@ CREATE TABLE IF NOT EXISTS payments (
     payment_type TEXT NOT NULL,
     reference_no TEXT NOT NULL,
     amount       REAL NOT NULL CHECK (amount > 0 AND amount <= 1000000),
-    method       TEXT NOT NULL CHECK (method IN ('bKash', 'Nagad', 'Card')),
+    method       TEXT NOT NULL CHECK (method IN ('bKash', 'Nagad', 'Card', 'Wallet')),
     status       TEXT NOT NULL DEFAULT 'Paid',
     created_at   TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
@@ -123,6 +129,18 @@ CREATE TABLE IF NOT EXISTS application_notes (
     author     TEXT NOT NULL,
     note       TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
+-- Every change to a citizen's demo balance (amount is negative for money going out).
+CREATE TABLE IF NOT EXISTS wallet_ledger (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    nid           TEXT NOT NULL,
+    entry_type    TEXT NOT NULL,
+    amount        REAL NOT NULL,
+    balance_after REAL NOT NULL,
+    method        TEXT NOT NULL DEFAULT '',
+    reference     TEXT NOT NULL DEFAULT '',
+    created_at    TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 -- Logged-out tokens only. Login tokens are signed (kind = citizen or admin), so nothing else is stored for them.
@@ -459,6 +477,42 @@ def ensure_column(conn, table, column, definition):
         conn.execute("ALTER TABLE %s ADD COLUMN %s %s" % (table, column, definition))
 
 
+PAYMENTS_TABLE_SQL = """CREATE TABLE payments_new (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    txn_code      TEXT UNIQUE,
+    payment_type  TEXT NOT NULL,
+    reference_no  TEXT NOT NULL,
+    amount        REAL NOT NULL CHECK (amount > 0 AND amount <= 1000000),
+    method        TEXT NOT NULL CHECK (method IN ('bKash', 'Nagad', 'Card', 'Wallet')),
+    status        TEXT NOT NULL DEFAULT 'Paid',
+    created_at    TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    payer_nid     TEXT NOT NULL DEFAULT '',
+    review_status TEXT NOT NULL DEFAULT 'Unreviewed',
+    review_note   TEXT NOT NULL DEFAULT '',
+    reviewed_at   TEXT NOT NULL DEFAULT '',
+    reviewed_by   TEXT NOT NULL DEFAULT ''
+)"""
+
+
+def migrate_payment_methods(conn):
+    """Databases made before the Wallet method only allow bKash, Nagad and Card. SQLite cannot change a
+    CHECK constraint, so the payments table is rebuilt once, keeping every row."""
+    row = conn.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'payments'").fetchone()
+    if not row or "'Wallet'" in row[0]:
+        return
+    columns = ", ".join(r[1] for r in conn.execute("PRAGMA table_info(payments)").fetchall())
+    conn.execute("BEGIN")
+    try:
+        conn.execute(PAYMENTS_TABLE_SQL)
+        conn.execute("INSERT INTO payments_new (%s) SELECT %s FROM payments" % (columns, columns))
+        conn.execute("DROP TABLE payments")
+        conn.execute("ALTER TABLE payments_new RENAME TO payments")
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+
+
 def init_db():
     conn = connect()
     try:
@@ -470,6 +524,7 @@ def init_db():
             ensure_column(conn, "payments", "review_note", "TEXT NOT NULL DEFAULT ''")
             ensure_column(conn, "payments", "reviewed_at", "TEXT NOT NULL DEFAULT ''")
             ensure_column(conn, "payments", "reviewed_by", "TEXT NOT NULL DEFAULT ''")
+            ensure_column(conn, "authorized_users", "wallet_balance", "REAL NOT NULL DEFAULT 0")
             ensure_column(conn, "applications", "user_id", "INTEGER NOT NULL DEFAULT 0")
             ensure_column(conn, "applications", "payment_txn", "TEXT NOT NULL DEFAULT ''")
             # applications saved before the owner was stored: link them to the citizen with the same NID
@@ -484,6 +539,12 @@ def init_db():
             seed_nid_registry(conn)
     finally:
         conn.close()
+    # runs after the transaction above: the rebuild manages its own
+    conn = connect()
+    try:
+        migrate_payment_methods(conn)
+    finally:
+        conn.close()
 
 
 def reset_db():
@@ -494,7 +555,9 @@ def reset_db():
             conn.execute("DELETE FROM applications")
             conn.execute("DELETE FROM payments")
             conn.execute("DELETE FROM application_notes")
-            conn.execute("DELETE FROM sqlite_sequence WHERE name IN ('applications', 'payments', 'application_notes')")
+            conn.execute("DELETE FROM wallet_ledger")
+            conn.execute("UPDATE authorized_users SET wallet_balance = 0")
+            conn.execute("DELETE FROM sqlite_sequence WHERE name IN ('applications', 'payments', 'application_notes', 'wallet_ledger')")
             seed_if_empty(conn)
     finally:
         conn.close()
@@ -670,6 +733,10 @@ def create_application(clean, payment=None):
                 )
                 pay_id = cur.lastrowid
                 conn.execute("UPDATE payments SET txn_code = 'TXN-' || (10000000 + id) WHERE id = ?", (pay_id,))
+                if payment["method"] == "Wallet":
+                    # taken in this same transaction: if the balance is short, the application is not saved either
+                    wallet_debit(conn, payment["payer_nid"], payment["amount"], "Service fee",
+                                 "TXN-%d" % (10000000 + pay_id), "payment_method")
                 conn.execute("UPDATE applications SET payment_txn = (SELECT txn_code FROM payments WHERE id = ?) WHERE id = ?",
                              (pay_id, new_id))
         row = conn.execute("SELECT * FROM applications WHERE id = ?", (new_id,)).fetchone()
@@ -776,10 +843,111 @@ def create_payment(clean):
             )
             new_id = cur.lastrowid
             conn.execute("UPDATE payments SET txn_code = 'TXN-' || (10000000 + id) WHERE id = ?", (new_id,))
+            if clean["method"] == "Wallet":
+                wallet_debit(conn, clean.get("payer_nid", ""), clean["amount"], "Bill payment",
+                             "TXN-%d" % (10000000 + new_id), "method")
         row = conn.execute("SELECT * FROM payments WHERE id = ?", (new_id,)).fetchone()
         return payment_json(row)
     finally:
         conn.close()
+
+
+def application_document(app_code, user_id):
+    """Approved document for one of the citizen's own applications. None unless it is approved."""
+    conn = connect()
+    try:
+        row = conn.execute("SELECT * FROM applications WHERE app_code = ? AND user_id = ?", (app_code, user_id)).fetchone()
+    finally:
+        conn.close()
+    if not row or row["status"] != "Approved":
+        return None
+    return {
+        "service": row["service"], "reference": row["app_code"], "holder": row["applicant_name"],
+        "nid": mask_nid(row["national_id"]), "date": row["created_at"][:10],
+    }
+
+
+# ----------------------------------------------------------------------
+# DEMO WALLET ("My balance"): fake money for the demo, nothing is charged to a bank or card
+# ----------------------------------------------------------------------
+
+def wallet_debit(conn, nid, amount, entry_type, reference, field):
+    """Takes money from the citizen's demo balance. Runs inside the caller's transaction, so a refusal undoes it."""
+    cur = conn.execute(
+        "UPDATE authorized_users SET wallet_balance = ROUND(wallet_balance - ?, 2) WHERE nid_number = ? AND wallet_balance >= ?",
+        (amount, nid, amount),
+    )
+    if cur.rowcount != 1:
+        message = "Your balance is not enough for this payment. Add money in My balance first."
+        raise ApiError(400, message, {field: message})
+    balance = conn.execute("SELECT wallet_balance FROM authorized_users WHERE nid_number = ?", (nid,)).fetchone()[0]
+    conn.execute(
+        "INSERT INTO wallet_ledger (nid, entry_type, amount, balance_after, method, reference) VALUES (?, ?, ?, ?, 'Wallet', ?)",
+        (nid, entry_type, -amount, balance, reference),
+    )
+
+
+def wallet_json(user_nid):
+    conn = connect()
+    try:
+        account = conn.execute("SELECT wallet_balance FROM authorized_users WHERE nid_number = ?", (user_nid,)).fetchone()
+        rows = conn.execute("SELECT * FROM wallet_ledger WHERE nid = ? ORDER BY id DESC LIMIT 100", (user_nid,)).fetchall()
+    finally:
+        conn.close()
+    return {
+        "balance": "%.2f" % (account["wallet_balance"] if account else 0),
+        "minLoad": "%.2f" % WALLET_MIN_LOAD,
+        "maxLoad": "%.2f" % WALLET_MAX_LOAD,
+        "maxBalance": "%.2f" % WALLET_MAX_BALANCE,
+        "ledger": [
+            {"reference": r["reference"], "type": r["entry_type"], "amount": "%.2f" % r["amount"],
+             "balance": "%.2f" % r["balance_after"], "method": r["method"], "date": r["created_at"]}
+            for r in rows
+        ],
+        "demo": True,
+    }
+
+
+def wallet_topup(user_nid, clean):
+    """Adds demo money to the balance and records it in the ledger."""
+    conn = connect()
+    try:
+        with conn:
+            conn.execute("UPDATE authorized_users SET wallet_balance = ROUND(wallet_balance + ?, 2) WHERE nid_number = ?",
+                         (clean["amount"], user_nid))
+            account = conn.execute("SELECT wallet_balance FROM authorized_users WHERE nid_number = ?", (user_nid,)).fetchone()
+            if not account:
+                raise ApiError(404, "Account not found.")
+            if account[0] > WALLET_MAX_BALANCE:
+                message = "This top-up would take your balance above BDT %s." % format(WALLET_MAX_BALANCE, ",")
+                raise ApiError(400, message, {"amount": message})
+            cur = conn.execute(
+                "INSERT INTO wallet_ledger (nid, entry_type, amount, balance_after, method) VALUES (?, 'Top-up', ?, ?, ?)",
+                (user_nid, clean["amount"], account[0], clean["method"]),
+            )
+            conn.execute("UPDATE wallet_ledger SET reference = 'LOAD-' || (10000 + id) WHERE id = ?", (cur.lastrowid,))
+    finally:
+        conn.close()
+    return wallet_json(user_nid)
+
+
+def validate_topup(data):
+    errors = {}
+    method = str(data.get("method", "")).strip()
+    amount = None
+    if method not in WALLET_TOPUP_METHODS:
+        errors["method"] = "Choose bKash, Nagad or Card."
+    try:
+        value = Decimal(str(data.get("amount", "")).strip())
+        if not value.is_finite() or not Decimal(WALLET_MIN_LOAD) <= value <= Decimal(WALLET_MAX_LOAD):
+            errors["amount"] = "Enter an amount from 10 to 50,000."
+        elif value != value.quantize(Decimal("0.01")):
+            errors["amount"] = "Use at most 2 decimal places."
+        else:
+            amount = float(value)
+    except InvalidOperation:
+        errors["amount"] = "Enter an amount from 10 to 50,000."
+    return {"method": method, "amount": amount}, errors
 
 
 # ----------------------------------------------------------------------
@@ -793,6 +961,7 @@ AUDIT_ACTIONS = {
     "/api/register": "Register",
     "/api/applications": "Application",
     "/api/payments": "Payment",
+    "/api/wallet/topup": "Wallet top-up",
     "/api/admin/login": "Admin login",
     "/api/admin/logout": "Admin logout",
 }
@@ -1020,6 +1189,14 @@ class ApiError(Exception):
         self.errors = errors or {}
 
 
+class FileResponse:
+    """A file the browser saves (a PDF), sent instead of JSON."""
+    def __init__(self, body, filename, content_type="application/pdf"):
+        self.body = body
+        self.filename = filename
+        self.content_type = content_type
+
+
 # only these folders / file types are ever sent to the browser
 # (so govshield.db and server.py can never be downloaded)
 PUBLIC_DIRS = {"css", "js"}
@@ -1043,7 +1220,7 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---------- helpers ----------
 
-    def _headers(self, status, content_type, length):
+    def _headers(self, status, content_type, length, extra=()):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(length))
@@ -1056,12 +1233,19 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Vary", "Origin")
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
             self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+        for name, value in extra:
+            self.send_header(name, value)
         self.end_headers()
 
     def _json(self, status, payload):
         body = json.dumps(payload).encode("utf-8")
         self._headers(status, "application/json; charset=utf-8", len(body))
         self.wfile.write(body)
+
+    def _file(self, status, payload):
+        disposition = 'attachment; filename="%s"' % payload.filename
+        self._headers(status, payload.content_type, len(payload.body), [("Content-Disposition", disposition)])
+        self.wfile.write(payload.body)
 
     def _read_json(self):
         if not self.headers.get("Content-Type", "").lower().startswith("application/json"):
@@ -1228,6 +1412,24 @@ class Handler(BaseHTTPRequestHandler):
                 raise ApiError(404, "Invoice not found. An invoice is available after the service fee is paid.")
             return 200, data
 
+        invoice_pdf_route = re.fullmatch(r"/api/applications/(APP-\d+)/invoice\.pdf", path)
+        if invoice_pdf_route:
+            if method != "GET":
+                raise ApiError(405, "Method not allowed.")
+            data = application_invoice(invoice_pdf_route.group(1), user["id"])
+            if not data:
+                raise ApiError(404, "Invoice not found. An invoice is available after the service fee is paid.")
+            return 200, FileResponse(pdf_document.invoice_pdf(data), "invoice-%s.pdf" % data["invoiceNo"])
+
+        document_pdf_route = re.fullmatch(r"/api/applications/(APP-\d+)/document\.pdf", path)
+        if document_pdf_route:
+            if method != "GET":
+                raise ApiError(405, "Method not allowed.")
+            data = application_document(document_pdf_route.group(1), user["id"])
+            if not data:
+                raise ApiError(404, "This document is available after the application is approved.")
+            return 200, FileResponse(pdf_document.approved_pdf(data), "approved-%s.pdf" % data["reference"])
+
         if path == "/api/applications":
             if method == "GET":
                 return 200, citizen_applications(user["id"])
@@ -1260,6 +1462,15 @@ class Handler(BaseHTTPRequestHandler):
                 raise ApiError(404, "Receipt not found.")
             return 200, data
 
+        receipt_pdf_route = re.fullmatch(r"/api/payments/(TXN-\d+)/receipt\.pdf", path)
+        if receipt_pdf_route:
+            if method != "GET":
+                raise ApiError(405, "Method not allowed.")
+            data = payment_receipt(receipt_pdf_route.group(1), user["nid"], user["name"])
+            if not data:
+                raise ApiError(404, "Receipt not found.")
+            return 200, FileResponse(pdf_document.receipt_pdf(data), "money-receipt-%s.pdf" % data["receiptNo"])
+
         if path == "/api/payments":
             if method == "GET":
                 return 200, citizen_payments(user["nid"])
@@ -1274,6 +1485,23 @@ class Handler(BaseHTTPRequestHandler):
             log("SAVED payment %s | %s | BDT %s | %s" % (pay["id"], pay["type"], pay["amount"], pay["method"]))
             self.audit_detail = "%s - %s - BDT %s" % (pay["id"], pay["type"], pay["amount"])
             return 201, pay
+
+        if path == "/api/wallet":
+            if method != "GET":
+                raise ApiError(405, "Method not allowed.")
+            return 200, wallet_json(user["nid"])
+
+        if path == "/api/wallet/topup":
+            if method != "POST":
+                raise ApiError(405, "Method not allowed.")
+            data = self._read_json()
+            clean, errors = validate_topup(data)
+            if errors:
+                raise ApiError(400, "Please correct the highlighted fields.", errors)
+            result = wallet_topup(user["nid"], clean)
+            log("WALLET top-up BDT %s | %s | NID %s" % (clean["amount"], clean["method"], mask_nid(user["nid"])))
+            self.audit_detail = "BDT %s by %s" % (clean["amount"], clean["method"])
+            return 201, result
 
         raise ApiError(404, "Not found.")
 
@@ -1313,6 +1541,16 @@ class Handler(BaseHTTPRequestHandler):
             if not data:
                 raise ApiError(404, "Payment not found.")
             return 200, data
+
+        document_pdf = re.fullmatch(r"/api/admin/payments/(TXN-\d+)/document\.pdf", path)
+        if document_pdf:
+            if method != "GET":
+                raise ApiError(405, "Method not allowed.")
+            data = admin_payment_document(document_pdf.group(1))
+            if not data:
+                raise ApiError(404, "Payment not found.")
+            name = ("invoice-%s.pdf" % data["invoiceNo"]) if data["kind"] == "invoice" else ("money-receipt-%s.pdf" % data["receiptNo"])
+            return 200, FileResponse(pdf_document.document_pdf(data), name)
 
         review_match = re.fullmatch(r"/api/admin/payments/(TXN-\d+)/review", path)
         if review_match:
@@ -1374,7 +1612,10 @@ class Handler(BaseHTTPRequestHandler):
             who = session_user(self)            # the logged-in user, if any (audit log only)
             self.audit_user = who["name"] if who else None
             status, payload = self._api(method, path)
-            self._json(status, payload)
+            if isinstance(payload, FileResponse):
+                self._file(status, payload)
+            else:
+                self._json(status, payload)
         except ApiError as e:
             status = e.status
             if e.status == 400 and e.errors:

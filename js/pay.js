@@ -1,42 +1,36 @@
-/* GovShield – Pay Bills & Taxes, with money receipts */
+/* GovShield – Pay Bills & Taxes, with money receipts (downloads are PDF files made by the server) */
 
-/* Styles for the receipt. The same CSS is used on the page and in the downloaded file. */
+/* Styles for the receipt shown on the page. Plain, document-like layout, the same structure as the PDF. */
 const RECEIPT_CSS = `
-@keyframes rcpRise{from{opacity:0;transform:translateY(18px) scale(.98)}to{opacity:1;transform:none}}
-@keyframes rcpRow{from{opacity:0;transform:translateX(-8px)}to{opacity:1;transform:none}}
-@keyframes rcpSheen{0%{background-position:-160% 0}100%{background-position:160% 0}}
-.rcp-page{margin:0;min-height:100vh;box-sizing:border-box;padding:40px 16px;font-family:Inter,"Segoe UI",system-ui,Arial,sans-serif;background:radial-gradient(900px 480px at 0% -10%,#bae6fd55,transparent 60%),radial-gradient(800px 420px at 100% 0%,#c7d2fe55,transparent 60%),#f1f6fb}
-.rcp{position:relative;max-width:640px;margin:0 auto;background:#fff;color:#0f172a;border-radius:24px;overflow:hidden;font-family:Inter,"Segoe UI",system-ui,Arial,sans-serif;border:1px solid rgba(148,163,184,.28);box-shadow:0 1px 2px rgba(15,23,42,.05),0 30px 60px -24px rgba(8,47,73,.35);animation:rcpRise .7s cubic-bezier(.2,.7,.2,1) both}
-.rcp-demo{padding:10px 16px;text-align:center;font-size:12px;font-weight:700;letter-spacing:.05em;color:#854d0e;background:linear-gradient(90deg,#fef3c7,#fde68a,#fef3c7);background-size:200% 100%;animation:rcpSheen 6s linear infinite}
-.rcp-head{position:relative;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:26px 28px;color:#fff;background:linear-gradient(135deg,#082f49 0%,#0b4a72 50%,#0369a1 100%);overflow:hidden}
-.rcp-head::after{content:"";position:absolute;right:-70px;top:-90px;width:240px;height:240px;border-radius:50%;background:radial-gradient(circle,rgba(125,211,252,.45),transparent 65%);pointer-events:none}
-.rcp-brand{position:relative;z-index:1;font-size:19px;font-weight:800;letter-spacing:-.01em}
-.rcp-title{position:relative;z-index:1;font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:#e0f2fe;padding:7px 14px;border-radius:999px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22)}
-.rcp-hero{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding:26px 28px;background:linear-gradient(180deg,#f0f9ff 0%,#ffffff 100%);border-bottom:1px solid #e2e8f0}
-.rcp-hero-label{display:block;margin-bottom:6px;font-size:12px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:#64748b}
-.rcp-hero-amount{display:block;font-size:36px;font-weight:800;letter-spacing:-.02em;color:#0b3450;font-variant-numeric:tabular-nums}
-.rcp-stamp{display:inline-flex;align-items:center;gap:8px;padding:8px 16px;border-radius:999px;font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#065f46;background:#d1fae5;border:1px solid #6ee7b7;box-shadow:0 8px 18px -10px rgba(5,150,105,.8)}
-.rcp-stamp::before{content:"";width:8px;height:8px;border-radius:50%;background:#10b981;box-shadow:0 0 0 4px rgba(16,185,129,.2)}
-.rcp-table{width:100%;border-collapse:collapse;font-size:14px}
-.rcp-table th,.rcp-table td{padding:14px 28px;text-align:left;vertical-align:middle;border-bottom:1px solid #eef2f7}
-.rcp-table th{width:40%;font-size:11.5px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:#64748b;background:#fbfdff}
-.rcp-table td{font-weight:500;color:#0f172a;word-break:break-word;font-variant-numeric:tabular-nums}
-.rcp-table tr{animation:rcpRow .5s ease both}
+.rcp-page{margin:0;min-height:100vh;box-sizing:border-box;padding:40px 16px;font-family:Arial,Helvetica,sans-serif;background:#f1f5f9}
+.rcp{max-width:640px;margin:0 auto;background:#fff;color:#0f172a;border:1px solid #cbd5e1;border-radius:6px;overflow:hidden;font-family:Arial,Helvetica,sans-serif}
+.rcp-demo{padding:9px 16px;text-align:center;font-size:12px;font-weight:700;color:#854d0e;background:#fef3c7}
+.rcp-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;padding:22px 28px 16px;border-bottom:2px solid #0b3450}
+.rcp-brand{font-size:18px;font-weight:700;color:#0b3450}
+.rcp-title{margin-top:4px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#64748b}
+.rcp-meta{text-align:right;font-size:13px;font-weight:700;color:#0f172a}
+.rcp-meta small{display:block;margin-top:3px;font-size:12px;font-weight:400;color:#64748b}
+.rcp-hero{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin:20px 28px;padding:18px 20px;background:#f1f5f9;border-radius:6px}
+.rcp-hero-label{display:block;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#64748b}
+.rcp-hero-amount{display:block;margin-top:4px;font-size:26px;font-weight:700;color:#0b3450;font-variant-numeric:tabular-nums}
+.rcp-stamp{padding:6px 14px;border:1px solid #6ee7b7;border-radius:999px;background:#d1fae5;font-size:12px;font-weight:700;letter-spacing:.06em;color:#065f46}
+.rcp-table{width:calc(100% - 56px);margin:0 28px 20px;border-collapse:collapse;font-size:14px}
+.rcp-table th,.rcp-table td{padding:11px 12px;text-align:left;vertical-align:top;border-bottom:1px solid #e2e8f0}
+.rcp-table th{width:38%;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#64748b}
+.rcp-table td{font-weight:500;word-break:break-word;font-variant-numeric:tabular-nums}
 .rcp-table tr:last-child th,.rcp-table tr:last-child td{border-bottom:none}
-.rcp-foot{padding:16px 28px;font-size:12px;line-height:1.7;color:#64748b;background:#f8fafc;border-top:1px solid #eef2f7}
+.rcp-foot{padding:14px 28px;font-size:12px;line-height:1.6;color:#64748b;border-top:1px solid #e2e8f0}
 .rcp-actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:20px 0 4px}
-.rcp-actions button{height:44px;padding:0 22px;border-radius:12px;border:1px solid #0369a1;background:linear-gradient(135deg,#0369a1,#0ea5e9);color:#fff;font:inherit;font-weight:700;cursor:pointer;box-shadow:0 12px 22px -12px rgba(3,105,161,.9);transition:transform .2s ease,box-shadow .2s ease,background .2s ease}
-.rcp-actions button:hover{transform:translateY(-2px);box-shadow:0 18px 28px -14px rgba(3,105,161,.95)}
-.rcp-actions button:active{transform:translateY(0)}
+.rcp-actions button{height:44px;padding:0 22px;border-radius:8px;border:1px solid #0369a1;background:#0369a1;color:#fff;font:inherit;font-weight:700;cursor:pointer}
+.rcp-actions button:hover{background:#075985}
 .rcp-actions button:focus-visible{outline:3px solid #7dd3fc;outline-offset:3px}
-.rcp-actions button.rcp-ghost{background:#fff;color:#0369a1;box-shadow:none}
+.rcp-actions button.rcp-ghost{background:#fff;color:#0369a1}
 .rcp-actions button.rcp-ghost:hover{background:#f0f9ff}
-@media (max-width:560px){.rcp-head,.rcp-hero,.rcp-foot{padding-left:20px;padding-right:20px}.rcp-table th,.rcp-table td{padding:12px 20px}.rcp-table th{width:44%}.rcp-hero-amount{font-size:28px}}
-@media (prefers-reduced-motion:reduce){.rcp,.rcp-table tr,.rcp-demo{animation:none!important}}
+@media (max-width:560px){.rcp-head,.rcp-hero,.rcp-foot{padding-left:20px;padding-right:20px}.rcp-hero{margin-left:20px;margin-right:20px}.rcp-table{width:calc(100% - 40px);margin-left:20px;margin-right:20px}.rcp-table th,.rcp-table td{padding:9px 8px}.rcp-hero-amount{font-size:22px}}
 @media print{
   body *{visibility:hidden!important}
   .rcp,.rcp *{visibility:visible!important}
-  .rcp{position:absolute;left:0;top:0;width:100%;max-width:none;margin:0;border:1px solid #cbd5e1;border-radius:0;box-shadow:none;animation:none}
+  .rcp{position:absolute;left:0;top:0;width:100%;max-width:none;margin:0;border:none;border-radius:0}
   .rcp-actions{display:none!important}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }`;
@@ -49,46 +43,48 @@ function ensureReceiptStyle() {
     document.head.appendChild(style);
 }
 
-/* One layout for receipts and invoices: demo banner, header, total, details and footer. */
+/* One layout for receipts and invoices: demo notice at the top and bottom, header, total, details and footer. */
 function rcpShell(options) {
-    const rows = options.rows.map(function (row, i) {
-        return '<tr style="animation-delay:' + (80 + i * 60) + 'ms"><th>' + escapeHtml(row[0]) + '</th><td>' +
-            escapeHtml(row[1]) + '</td></tr>';
+    const rows = options.rows.map(function (row) {
+        return '<tr><th>' + escapeHtml(row[0]) + '</th><td>' + escapeHtml(row[1]) + '</td></tr>';
     }).join("");
     return '<div class="rcp">' +
         '<div class="rcp-demo">' + escapeHtml(options.demo) + '</div>' +
-        '<div class="rcp-head"><div class="rcp-brand">' + escapeHtml(options.office) + '</div>' +
+        '<div class="rcp-head"><div><div class="rcp-brand">' + escapeHtml(options.office) + '</div>' +
         '<div class="rcp-title">' + escapeHtml(options.title) + '</div></div>' +
+        '<div class="rcp-meta">' + escapeHtml(options.numberLabel) + ': ' + escapeHtml(options.number) +
+        '<small>' + escapeHtml(options.date) + '</small></div></div>' +
         '<div class="rcp-hero"><div><span class="rcp-hero-label">Total paid</span>' +
         '<strong class="rcp-hero-amount">' + escapeHtml(formatMoney(options.amount)) + '</strong></div>' +
         '<span class="rcp-stamp">' + escapeHtml(options.status) + '</span></div>' +
         '<table class="rcp-table">' + rows + '</table>' +
         '<div class="rcp-foot">' + escapeHtml(options.footer) + '</div>' +
+        '<div class="rcp-demo">' + escapeHtml(options.demo) + '</div>' +
         '</div>';
 }
 
-/* The receipt itself: the same markup on the page and in the downloaded file. */
+/* The money receipt, the same details as the PDF. */
 function receiptBody(r) {
     return rcpShell({
         demo: "DEMO RECEIPT · Simulated payment · No real money was transferred",
-        office: r.office, title: "Money Receipt", amount: r.amount, status: r.status,
-        rows: [["Receipt no.", r.receiptNo], ["Date and time", r.date], ["Payer name", r.payerName],
-               ["NID (masked)", r.payerNid], ["Payment for", r.type], ["Reference no.", r.reference],
-               ["Method", r.method], ["Status", r.status]],
+        office: r.office, title: "Money Receipt", numberLabel: "Receipt no.", number: r.receiptNo, date: r.date,
+        amount: r.amount, status: r.status,
+        rows: [["Payer name", r.payerName], ["NID (masked)", r.payerNid], ["Payment for", r.type],
+               ["Reference no.", r.reference], ["Method", r.method]],
         footer: "This is a computer-generated receipt from a fictional demo portal. " +
                 "It is not an official government receipt and does not prove a payment to any public office."
     });
 }
 
-/* The invoice for a paid application, in the same style as the receipt. */
+/* The invoice for a paid application, the same details as the PDF. */
 function invoiceBody(r) {
     return rcpShell({
         demo: "DEMO INVOICE · Simulated payment · No real money was transferred",
-        office: r.office, title: "Invoice", amount: r.amount, status: r.status,
-        rows: [["Invoice no.", r.invoiceNo], ["Date and time", r.date], ["Application ID", r.applicationId],
-               ["Service", r.service], ["Applicant name", r.applicantName], ["NID (masked)", r.nidMasked],
-               ["Item", r.item], ["Payment method", r.method], ["Transaction ID", r.transactionId],
-               ["Status", r.status]],
+        office: r.office, title: "Invoice", numberLabel: "Invoice no.", number: r.invoiceNo, date: r.date,
+        amount: r.amount, status: r.status,
+        rows: [["Application ID", r.applicationId], ["Service", r.service], ["Applicant name", r.applicantName],
+               ["NID (masked)", r.nidMasked], ["Item", r.item], ["Payment method", r.method],
+               ["Transaction ID", r.transactionId]],
         footer: "This is a computer-generated invoice from a fictional demo portal. " +
                 "It is not an official government invoice."
     });
@@ -103,7 +99,7 @@ async function showReceipt(id) {
         view.innerHTML = receiptBody(r) +
             '<div class="rcp-actions">' +
             '<button type="button" data-receipt-action="print">Print</button>' +
-            '<button type="button" data-receipt-action="download" data-receipt-no="' + escapeHtml(r.receiptNo) + '">Download</button>' +
+            '<button type="button" data-receipt-action="download" data-receipt-no="' + escapeHtml(r.receiptNo) + '">Download PDF</button>' +
             '<button type="button" class="rcp-ghost" data-receipt-action="close">Close</button>' +
             '</div>';
         view.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -112,40 +108,19 @@ async function showReceipt(id) {
     }
 }
 
+/* Downloads the money receipt as a PDF file. */
 async function downloadReceipt(id) {
     try {
-        const r = await api.getReceipt(id);
-        const html = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">' +
-            '<meta name="viewport" content="width=device-width, initial-scale=1">' +
-            '<title>Money receipt ' + escapeHtml(r.receiptNo) + '</title><style>' + RECEIPT_CSS + '</style></head>' +
-            '<body class="rcp-page">' + receiptBody(r) + '</body></html>';
-        saveHtmlFile("money-receipt-" + r.receiptNo + ".html", html);
+        await apiDownload("/api/payments/" + encodeURIComponent(id) + "/receipt.pdf", "money-receipt-" + id + ".pdf");
     } catch (error) {
         alert(error.message);
     }
 }
 
-/* Saves an HTML page to the computer (used for receipts and invoices). */
-function saveHtmlFile(fileName, html) {
-    const url = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = fileName;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-}
-
-/* Downloads the invoice of one of the citizen's paid applications as an HTML file. */
+/* Downloads the invoice of one of the citizen's paid applications as a PDF file. */
 async function downloadInvoice(applicationId) {
     try {
-        const r = await apiRequest("/api/applications/" + encodeURIComponent(applicationId) + "/invoice");
-        const html = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">' +
-            '<meta name="viewport" content="width=device-width, initial-scale=1">' +
-            '<title>Invoice ' + escapeHtml(r.invoiceNo) + '</title><style>' + RECEIPT_CSS + '</style></head>' +
-            '<body class="rcp-page">' + invoiceBody(r) + '</body></html>';
-        saveHtmlFile("invoice-" + r.invoiceNo + ".html", html);
+        await apiDownload("/api/applications/" + encodeURIComponent(applicationId) + "/invoice.pdf", "invoice-" + applicationId + ".pdf");
     } catch (error) {
         alert(error.message);
     }
@@ -174,6 +149,7 @@ onPageShow("pay", function () {
     if (view) { view.hidden = true; view.innerHTML = ""; }
     showFormMessage("payNowBtn", "", true);
     loadPayments();
+    walletShowBalance("payWalletNote");
 });
 
 document.addEventListener("DOMContentLoaded", function () {
@@ -225,6 +201,7 @@ async function makePayment() {
         document.getElementById("payRef").value = "";
         document.getElementById("payAmount").value = "";
         loadPayments();
+        walletShowBalance("payWalletNote");
     } catch (error) {
         const details = Object.values(error.fieldErrors || {}).join(" ");
         showFormMessage("payNowBtn", details || error.message, false);

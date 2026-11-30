@@ -569,6 +569,7 @@
         <button id="navRegister" onclick="showPage('register')">Register</button>
         <button id="navDashboard" onclick="showPage('dashboard')" style="display:none">Dashboard</button>
         <button id="navProfile" onclick="showPage('profile')" style="display:none">My Profile</button>
+        <button id="navWallet" onclick="showPage('wallet')" style="display:none">My balance</button>
         <button id="navLogout" onclick="logoutDevice()" style="display:none">Logout</button>
         <p class="nav-foot">Demo prototype · Not an official government website</p>
     </nav>
@@ -1382,8 +1383,10 @@
                 <label class="pf-method"><input type="radio" name="applyPayMethod" value="bKash" checked><span>bKash</span></label>
                 <label class="pf-method"><input type="radio" name="applyPayMethod" value="Nagad"><span>Nagad</span></label>
                 <label class="pf-method"><input type="radio" name="applyPayMethod" value="Card"><span>Card</span></label>
+                <label class="pf-method"><input type="radio" name="applyPayMethod" value="Wallet"><span>My balance</span></label>
             </div>
             <small class="pf-err" id="appPayMethodErr"></small>
+            <small class="pf-hint" id="applyWalletNote"></small>
             <p class="pf-hint">The fee is paid when you submit. After payment, your invoice is ready in Documents, where you can download it.</p>
         </div>
 
@@ -1515,7 +1518,9 @@
                 <label class="pf-method"><input type="radio" name="payMethod" value="bKash" checked><span>bKash</span></label>
                 <label class="pf-method"><input type="radio" name="payMethod" value="Nagad"><span>Nagad</span></label>
                 <label class="pf-method"><input type="radio" name="payMethod" value="Card"><span>Card</span></label>
+                <label class="pf-method"><input type="radio" name="payMethod" value="Wallet"><span>My balance</span></label>
             </div>
+            <small class="pf-hint" id="payWalletNote"></small>
             <button type="button" class="pf-btn" id="payNowBtn" onclick="makePayment()">Pay Now</button>
             <div id="payResult" class="pf-result" style="display:none"></div>
         </div>
@@ -1540,6 +1545,67 @@
         </div>
 
         <div id="receiptView" class="pf-card" hidden></div>
+
+    </div>
+
+</section>
+
+
+<!-- ================= MY BALANCE (demo wallet) ================= -->
+
+<section id="wallet" class="page pf-form">
+
+    <div class="pf-apply">
+
+        <div class="pf-hero">
+            <div>
+                <div class="pf-kicker">Demo wallet</div>
+                <h2>My balance</h2>
+                <p>Add money to your demo balance, then pay application fees and bills from it. No real money is used.</p>
+            </div>
+        </div>
+
+        <div class="pf-card">
+            <h3><span class="pf-num">1</span> Current balance</h3>
+            <div class="pf-result" style="display:block">
+                <strong id="walletBalance">BDT 0.00</strong>
+            </div>
+            <p class="pf-hint" id="walletLimitNote"></p>
+        </div>
+
+        <div class="pf-card">
+            <h3><span class="pf-num">2</span> Add money</h3>
+            <div class="pf-grid-2">
+                <div class="pf-field pf-full">
+                    <label for="walletAmount">Amount (BDT)<span class="req">*</span></label>
+                    <input type="text" id="walletAmount" inputmode="decimal" placeholder="e.g. 500.00">
+                </div>
+            </div>
+            <div class="pf-methods" role="radiogroup" aria-label="Add money with">
+                <label class="pf-method"><input type="radio" name="walletMethod" value="bKash" checked><span>bKash</span></label>
+                <label class="pf-method"><input type="radio" name="walletMethod" value="Nagad"><span>Nagad</span></label>
+                <label class="pf-method"><input type="radio" name="walletMethod" value="Card"><span>Card</span></label>
+            </div>
+            <button type="button" class="pf-btn" id="walletTopupBtn" onclick="walletTopUp()">Add money (demo)</button>
+        </div>
+
+        <div class="pf-card">
+            <h3><span class="pf-num">3</span> Balance history</h3>
+            <div class="pf-table-wrap">
+                <table class="pf-table">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Type</th>
+                            <th>Amount</th>
+                            <th>Balance after</th>
+                            <th>Reference</th>
+                        </tr>
+                    </thead>
+                    <tbody id="walletHistory"></tbody>
+                </table>
+            </div>
+        </div>
 
     </div>
 
@@ -2037,6 +2103,7 @@
         document.getElementById("navRegister").style.display = loggedIn ? "none" : "";
         document.getElementById("navDashboard").style.display = loggedIn ? "" : "none";
         document.getElementById("navProfile").style.display = loggedIn ? "" : "none";
+        document.getElementById("navWallet").style.display = loggedIn ? "" : "none";
         document.getElementById("navLogout").style.display = loggedIn ? "" : "none";
         document.querySelectorAll(".page").forEach(page => page.classList.remove("active"));
         const selectedPage = document.getElementById(pageId);
@@ -2233,6 +2300,7 @@
 <script src="js/documents.js"></script>
 <script src="js/apply.js"></script>
 <script src="js/pay.js"></script>
+<script src="js/wallet.js"></script>
 <script src="js/register_verify.js"></script>
 <script src="js/profile.js"></script>
 

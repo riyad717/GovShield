@@ -304,6 +304,21 @@
 .pf-table th { background: #f8fafc; color: #334155; font-size: 13px; }
 @media (max-width: 640px) { .pf-methods { grid-template-columns: 1fr; } }
 
+/* My balance (demo wallet): the same form look as Pay Bills */
+#wallet.page { padding-bottom: 60px; background: linear-gradient(180deg, #eaf4fb 0%, #f1f5f9 420px); }
+#wallet .pf-field { display: grid; gap: 6px; margin-bottom: 14px; }
+#wallet .pf-field label { font-size: 13px; font-weight: 600; color: #334155; }
+#wallet .pf-field label .req { color: #dc2626; margin-left: 2px; }
+#wallet input[type="text"] {
+    width: 100%; box-sizing: border-box; height: 48px; padding: 0 14px;
+    border: 1.5px solid var(--pf-line); border-radius: 12px; background: #fff;
+    font: inherit; font-size: 15px; color: var(--pf-ink);
+}
+#wallet input:focus { outline: none; border-color: var(--gs-sky, #38bdf8); box-shadow: 0 0 0 4px var(--pf-focus); }
+#wallet .pf-methods { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 20px; }
+#wallet .pf-apply > .pf-card { min-width: 0; }
+#wallet .pf-result strong { font-size: 26px; color: #0b3450; }
+
 /* Track, Documents, Security: same card and input look */
 #track.page, #documents.page, #security.page { padding-bottom: 60px; background: linear-gradient(180deg, #eaf4fb 0%, #f1f5f9 420px); }
 #track .table-container, #documents .table-container, #security .security-panel {

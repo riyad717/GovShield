@@ -3,67 +3,27 @@
    other payments and applications, the linked application, and the invoice or receipt to download.
    Uses only /api/admin/payments/* and the existing admin session. Loaded after admin.js. */
 
-// same look as the citizen's receipt and invoice (copied so the admin page does not load the citizen scripts)
-const ADM_DOC_CSS = `
-@keyframes admDocRise{from{opacity:0;transform:translateY(18px) scale(.98)}to{opacity:1;transform:none}}
-.adm-doc-page{margin:0;min-height:100vh;box-sizing:border-box;padding:40px 16px;font-family:Inter,"Segoe UI",system-ui,Arial,sans-serif;background:radial-gradient(900px 480px at 0% -10%,#bae6fd55,transparent 60%),#f1f6fb}
-.adm-doc{position:relative;max-width:640px;margin:0 auto;background:#fff;color:#0f172a;border-radius:24px;overflow:hidden;border:1px solid rgba(148,163,184,.28);box-shadow:0 30px 60px -24px rgba(8,47,73,.35);animation:admDocRise .7s cubic-bezier(.2,.7,.2,1) both}
-.adm-doc-demo{padding:10px 16px;text-align:center;font-size:12px;font-weight:700;letter-spacing:.05em;color:#854d0e;background:#fef3c7}
-.adm-doc-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:26px 28px;color:#fff;background:linear-gradient(135deg,#082f49 0%,#0b4a72 50%,#0369a1 100%)}
-.adm-doc-brand{font-size:19px;font-weight:800}
-.adm-doc-title{font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:#e0f2fe;padding:7px 14px;border-radius:999px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22)}
-.adm-doc-hero{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding:26px 28px;background:linear-gradient(180deg,#f0f9ff 0%,#ffffff 100%);border-bottom:1px solid #e2e8f0}
-.adm-doc-label{display:block;margin-bottom:6px;font-size:12px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:#64748b}
-.adm-doc-amount{display:block;font-size:36px;font-weight:800;letter-spacing:-.02em;color:#0b3450;font-variant-numeric:tabular-nums}
-.adm-doc-stamp{padding:8px 16px;border-radius:999px;font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#065f46;background:#d1fae5;border:1px solid #6ee7b7}
-.adm-doc-table{width:100%;border-collapse:collapse;font-size:14px}
-.adm-doc-table th,.adm-doc-table td{padding:14px 28px;text-align:left;vertical-align:middle;border-bottom:1px solid #eef2f7}
-.adm-doc-table th{width:40%;font-size:11.5px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:#64748b;background:#fbfdff}
-.adm-doc-table td{font-weight:500;word-break:break-word;font-variant-numeric:tabular-nums}
-.adm-doc-foot{padding:16px 28px;font-size:12px;line-height:1.7;color:#64748b;background:#f8fafc;border-top:1px solid #eef2f7}
-@media print{.adm-doc{box-shadow:none;animation:none;border-radius:0}.adm-doc-page{background:#fff;padding:0}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}`;
-
 function admPayRow(label, value) {
     return "<tr><th>" + escapeHtml(label) + "</th><td>" + escapeHtml(value || "-") + "</td></tr>";
 }
 
-/* The invoice or receipt as a standalone HTML page. */
-function admDocHtml(doc) {
-    const isInvoice = doc.kind === "invoice";
-    const rows = isInvoice
-        ? [["Invoice no.", doc.invoiceNo], ["Date and time", doc.date], ["Application ID", doc.applicationId],
-           ["Service", doc.service], ["Applicant name", doc.applicantName], ["NID (masked)", doc.nidMasked],
-           ["Item", doc.item], ["Payment method", doc.method], ["Transaction ID", doc.transactionId], ["Status", doc.status]]
-        : [["Receipt no.", doc.receiptNo], ["Date and time", doc.date], ["Payer name", doc.payerName],
-           ["NID (masked)", doc.payerNid], ["Payment for", doc.type], ["Reference no.", doc.reference],
-           ["Method", doc.method], ["Status", doc.status]];
-    const title = isInvoice ? "Invoice" : "Money Receipt";
-    const demo = isInvoice ? "DEMO INVOICE · Simulated payment · No real money was transferred"
-                           : "DEMO RECEIPT · Simulated payment · No real money was transferred";
-    const footer = isInvoice
-        ? "This is a computer-generated invoice from a fictional demo portal. It is not an official government invoice."
-        : "This is a computer-generated receipt from a fictional demo portal. It is not an official government receipt.";
-    const table = rows.map(function (r, i) {
-        return '<tr style="animation:admDocRise .5s ease ' + (80 + i * 60) + 'ms both"><th>' + escapeHtml(r[0]) + "</th><td>" + escapeHtml(r[1] || "-") + "</td></tr>";
-    }).join("");
-    return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-        + "<title>" + escapeHtml(title) + " " + escapeHtml(isInvoice ? doc.invoiceNo : doc.receiptNo) + "</title><style>" + ADM_DOC_CSS + "</style></head>"
-        + '<body class="adm-doc-page"><div class="adm-doc"><div class="adm-doc-demo">' + escapeHtml(demo) + "</div>"
-        + '<div class="adm-doc-head"><div class="adm-doc-brand">' + escapeHtml(doc.office) + '</div><div class="adm-doc-title">' + escapeHtml(title) + "</div></div>"
-        + '<div class="adm-doc-hero"><div><span class="adm-doc-label">Total paid</span><strong class="adm-doc-amount">' + escapeHtml(admMoney(doc.amount)) + "</strong></div>"
-        + '<span class="adm-doc-stamp">' + escapeHtml(doc.status) + "</span></div>"
-        + '<table class="adm-doc-table">' + table + "</table>"
-        + '<div class="adm-doc-foot">' + escapeHtml(footer) + "</div></div></body></html>";
-}
-
+/* Downloads the invoice or receipt of a payment as a PDF file made by the server (administrator session). */
 async function admPayDownload(txn) {
+    const token = sessionStorage.getItem(ADM_TOKEN_KEY);
     try {
-        const doc = await adminRequest("/api/admin/payments/" + encodeURIComponent(txn) + "/document");
-        const name = (doc.kind === "invoice" ? "invoice-" + doc.invoiceNo : "money-receipt-" + doc.receiptNo) + ".html";
-        const url = URL.createObjectURL(new Blob([admDocHtml(doc)], { type: "text/html;charset=utf-8" }));
+        const response = await fetch("/api/admin/payments/" + encodeURIComponent(txn) + "/document.pdf", {
+            headers: token ? { "Authorization": "Bearer " + token } : {}
+        });
+        if (!response.ok) {
+            let data = {};
+            try { data = await response.json(); } catch (e) { /* not JSON */ }
+            throw new Error(data.error || "The file could not be downloaded.");
+        }
+        const match = /filename="([^"]+)"/.exec(response.headers.get("Content-Disposition") || "");
+        const url = URL.createObjectURL(await response.blob());
         const link = document.createElement("a");
         link.href = url;
-        link.download = name;
+        link.download = match ? match[1] : "payment-" + txn + ".pdf";
         document.body.appendChild(link);
         link.click();
         link.remove();

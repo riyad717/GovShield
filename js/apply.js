@@ -110,6 +110,7 @@ onPageShow("apply", function () {
     showFormMessage("applySubmitBtn", "", true);
     applyCheckPhoto();
     applyLoadFees();
+    walletShowBalance("applyWalletNote");
 });
 
 document.addEventListener("DOMContentLoaded", function () {
