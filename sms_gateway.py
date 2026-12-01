@@ -143,7 +143,7 @@ def issue_code(srv, secret, record, settings):
 
     code = "%06d" % secrets.randbelow(1000000)
     if settings["mode"] == "live":
-        text = "GovShield verification code: %s. It is valid for 5 minutes. Do not share it." % code
+        text = "Your GovShield verification code is: %s" % code
         ok, reason = send(srv, settings, record["phone_number"], text)
         srv.log("SMS to %s: %s" % (mask_phone(record["phone_number"]), "sent" if ok else "FAILED (" + reason + ")"))
         if not ok:
