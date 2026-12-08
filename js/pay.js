@@ -176,7 +176,8 @@ async function makePayment() {
         type: document.getElementById("payType").value.trim(),
         reference: document.getElementById("payRef").value.trim(),
         amount: document.getElementById("payAmount").value.trim(),
-        method: methodInput ? methodInput.value : ""
+        method: methodInput ? methodInput.value : "",
+        trx: document.getElementById("payTrx").value.trim()
     };
     const result = document.getElementById("payResult");
     result.style.display = "none";
@@ -187,6 +188,9 @@ async function makePayment() {
         return showFormMessage("payNowBtn", "Enter an amount between 1 and 1,000,000 (max 2 decimals).", false);
     }
     if (!data.method) return showFormMessage("payNowBtn", "Please select a payment method.", false);
+    if (PAYMENT_REF_METHODS.indexOf(data.method) !== -1 && !/^[A-Za-z0-9]{10}$/.test(data.trx)) {
+        return showFormMessage("payNowBtn", "Get a payment reference first, then type its 10 characters in the box.", false);
+    }
 
     button.disabled = true;
     button.textContent = "Processing...";
@@ -199,6 +203,7 @@ async function makePayment() {
             '<div style="margin-top:10px"><button type="button" class="pf-small-btn" data-receipt="' + escapeHtml(pay.id) + '">View money receipt</button></div>';
         result.style.display = "block";
         document.getElementById("payRef").value = "";
+        document.getElementById("payTrx").value = "";
         document.getElementById("payAmount").value = "";
         loadPayments();
         walletShowBalance("payWalletNote");

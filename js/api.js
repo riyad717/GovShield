@@ -39,7 +39,8 @@ const api = {
     createPayment: function (data) { return apiRequest("/api/payments", { method: "POST", body: data }); },
     getReceipt: function (id) { return apiRequest("/api/payments/" + encodeURIComponent(id) + "/receipt"); },
     getWallet: function () { return apiRequest("/api/wallet"); },
-    topUpWallet: function (data) { return apiRequest("/api/wallet/topup", { method: "POST", body: data }); }
+    topUpWallet: function (data) { return apiRequest("/api/wallet/topup", { method: "POST", body: data }); },
+    issuePaymentRef: function (data) { return apiRequest("/api/payment-refs", { method: "POST", body: data }); }
 };
 
 /* Downloads a PDF made by the server, with the login token. The server names the file; fallbackName is used otherwise. */

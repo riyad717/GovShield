@@ -43,14 +43,20 @@ async function walletTopUp() {
     const method = methodInput ? methodInput.value : "";
 
     if (!/^\d+(\.\d{1,2})?$/.test(amount)) return showFormMessage("walletTopupBtn", "Enter an amount in BDT, for example 500.", false);
+    if (Number(amount) < 10 || Number(amount) > 50000) return showFormMessage("walletTopupBtn", "Enter an amount from 10 to 50,000.", false);
     if (!method) return showFormMessage("walletTopupBtn", "Choose how you want to add money.", false);
+    const trx = document.getElementById("walletTrx").value.trim();
+    if (PAYMENT_REF_METHODS.indexOf(method) !== -1 && !/^[A-Za-z0-9]{10}$/.test(trx)) {
+        return showFormMessage("walletTopupBtn", "Get a payment reference first, then type its 10 characters in the box.", false);
+    }
 
     const button = document.getElementById("walletTopupBtn");
     button.disabled = true;
     button.textContent = "Adding...";
     try {
-        const w = await api.topUpWallet({ amount: amount, method: method });
+        const w = await api.topUpWallet({ amount: amount, method: method, trx: trx });
         amountField.value = "";
+        document.getElementById("walletTrx").value = "";
         walletRender(w);
         showFormMessage("walletTopupBtn", "Money added (demo). Your new balance is " + formatMoney(w.balance) + ".", true);
     } catch (error) {

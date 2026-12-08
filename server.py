@@ -68,6 +68,10 @@ PAYMENT_TYPES = ["Tax", "Electricity Bill", "Water Bill", "Gas Bill"]
 PAYMENT_METHODS = ["bKash", "Nagad", "Card", "Wallet"]     # Wallet = the citizen's demo balance ("My balance")
 # demo balance limits in BDT (no real money is moved anywhere)
 WALLET_TOPUP_METHODS = ["bKash", "Nagad", "Card"]
+# bKash, Nagad and Card need a payment reference the portal issued for this exact amount (issue_payment_ref)
+REF_METHODS = ["bKash", "Nagad", "Card"]
+PAYMENT_REF_TTL = 15 * 60                  # seconds a payment reference stays valid
+PAYMENT_REF_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 WALLET_MIN_LOAD = 10
 WALLET_MAX_LOAD = 50000
 WALLET_MAX_BALANCE = 500000
@@ -109,6 +113,17 @@ CREATE TABLE IF NOT EXISTS nid_registry (
     full_name    TEXT NOT NULL,
     phone_number TEXT NOT NULL,
     address      TEXT NOT NULL
+);
+
+-- Payment references for bKash, Nagad and Card: issued by the portal for one amount, usable once.
+CREATE TABLE IF NOT EXISTS payment_refs (
+    reference  TEXT PRIMARY KEY,
+    nid        TEXT NOT NULL,
+    method     TEXT NOT NULL,
+    amount     REAL NOT NULL,
+    expires_at REAL NOT NULL,
+    used_for   TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 CREATE TABLE IF NOT EXISTS payments (
@@ -733,6 +748,9 @@ def create_application(clean, payment=None):
                 )
                 pay_id = cur.lastrowid
                 conn.execute("UPDATE payments SET txn_code = 'TXN-' || (10000000 + id) WHERE id = ?", (pay_id,))
+                if payment["method"] in REF_METHODS:
+                    use_payment_ref(conn, payment["payer_nid"], payment["method"], payment["amount"], payment["trx"],
+                                    "TXN-%d" % (10000000 + pay_id), "payment_method")
                 if payment["method"] == "Wallet":
                     # taken in this same transaction: if the balance is short, the application is not saved either
                     wallet_debit(conn, payment["payer_nid"], payment["amount"], "Service fee",
@@ -843,6 +861,9 @@ def create_payment(clean):
             )
             new_id = cur.lastrowid
             conn.execute("UPDATE payments SET txn_code = 'TXN-' || (10000000 + id) WHERE id = ?", (new_id,))
+            if clean["method"] in REF_METHODS:
+                use_payment_ref(conn, clean.get("payer_nid", ""), clean["method"], clean["amount"], clean["trx"],
+                                "TXN-%d" % (10000000 + new_id), "trx")
             if clean["method"] == "Wallet":
                 wallet_debit(conn, clean.get("payer_nid", ""), clean["amount"], "Bill payment",
                              "TXN-%d" % (10000000 + new_id), "method")
@@ -926,6 +947,9 @@ def wallet_topup(user_nid, clean):
                 (user_nid, clean["amount"], account[0], clean["method"]),
             )
             conn.execute("UPDATE wallet_ledger SET reference = 'LOAD-' || (10000 + id) WHERE id = ?", (cur.lastrowid,))
+            if clean["method"] in REF_METHODS:
+                use_payment_ref(conn, user_nid, clean["method"], clean["amount"], clean["trx"],
+                                "LOAD-%d" % (10000 + cur.lastrowid), "trx")
     finally:
         conn.close()
     return wallet_json(user_nid)
@@ -947,7 +971,12 @@ def validate_topup(data):
             amount = float(value)
     except InvalidOperation:
         errors["amount"] = "Enter an amount from 10 to 50,000."
-    return {"method": method, "amount": amount}, errors
+    trx = ""
+    if method in REF_METHODS:
+        trx, trx_error = clean_payment_ref(data)
+        if trx_error:
+            errors["trx"] = trx_error
+    return {"method": method, "amount": amount, "trx": trx}, errors
 
 
 # ----------------------------------------------------------------------
@@ -1145,6 +1174,70 @@ def validate_application(data):
     return clean, errors
 
 
+def clean_payment_ref(data):
+    """The reference the citizen typed: 10 letters or digits, in the form the portal issues."""
+    reference = str(data.get("trx", "")).strip().upper()
+    if not re.fullmatch(r"[A-Z0-9]{10}", reference):
+        return reference, "Enter the 10-character payment reference you were given."
+    return reference, ""
+
+
+def validate_payment_ref(data):
+    errors = {}
+    method = str(data.get("method", "")).strip()
+    amount = None
+    if method not in REF_METHODS:
+        errors["method"] = "Choose bKash, Nagad or Card."
+    try:
+        value = Decimal(str(data.get("amount", "")).strip())
+        if not value.is_finite() or not Decimal("1") <= value <= Decimal("1000000"):
+            errors["amount"] = "Enter an amount between 1 and 1,000,000."
+        elif value != value.quantize(Decimal("0.01")):
+            errors["amount"] = "Use at most 2 decimal places."
+        else:
+            amount = float(value)
+    except InvalidOperation:
+        errors["amount"] = "Enter an amount between 1 and 1,000,000."
+    return {"method": method, "amount": amount}, errors
+
+
+def issue_payment_ref(user_nid, method, amount):
+    """Creates a reference for one exact amount. It works once, for this citizen, for 15 minutes."""
+    conn = connect()
+    try:
+        with conn:
+            # references that were never used and have expired are removed
+            conn.execute("DELETE FROM payment_refs WHERE used_for = '' AND expires_at < ?", (time.time(),))
+            for _ in range(20):
+                reference = "".join(secrets.choice(PAYMENT_REF_CHARS) for _ in range(10))
+                if not (any(c.isdigit() for c in reference) and any(c.isalpha() for c in reference)):
+                    continue
+                try:
+                    conn.execute(
+                        "INSERT INTO payment_refs (reference, nid, method, amount, expires_at) VALUES (?, ?, ?, ?, ?)",
+                        (reference, user_nid, method, amount, time.time() + PAYMENT_REF_TTL))
+                except sqlite3.IntegrityError:
+                    continue
+                return {"reference": reference, "method": method, "amount": "%.2f" % amount,
+                        "validMinutes": PAYMENT_REF_TTL // 60}
+    finally:
+        conn.close()
+    raise ApiError(500, "The payment reference could not be created. Please try again.")
+
+
+def use_payment_ref(conn, user_nid, method, amount, reference, used_for, field):
+    """Marks a reference as used by one payment. Only a reference this citizen got for the same method and
+    amount, not used before and not expired, is accepted. Runs inside the caller's transaction."""
+    cur = conn.execute(
+        "UPDATE payment_refs SET used_for = ? WHERE reference = ? AND nid = ? AND method = ? "
+        "AND ABS(amount - ?) < 0.005 AND used_for = '' AND expires_at > ?",
+        (used_for, reference, user_nid, method, amount, time.time()))
+    if cur.rowcount != 1:
+        message = ("This payment reference is wrong, already used, expired, or was made for another "
+                   "amount or method. Get a new reference.")
+        raise ApiError(400, message, {field: message})
+
+
 def validate_payment(data):
     errors = {}
     ptype = str(data.get("type", "")).strip()
@@ -1170,7 +1263,12 @@ def validate_payment(data):
     except InvalidOperation:
         errors["amount"] = "Enter an amount between 1 and 1,000,000."
 
-    return {"type": ptype, "reference": reference, "method": method, "amount": amount}, errors
+    trx = ""
+    if method in REF_METHODS:
+        trx, trx_error = clean_payment_ref(data)
+        if trx_error:
+            errors["trx"] = trx_error
+    return {"type": ptype, "reference": reference, "method": method, "amount": amount, "trx": trx}, errors
 
 
 # ----------------------------------------------------------------------
@@ -1440,6 +1538,11 @@ class Handler(BaseHTTPRequestHandler):
             fee_method = str(data.get("payment_method", "")).strip()
             if fee_method not in PAYMENT_METHODS:
                 errors["payment_method"] = "Choose how you want to pay the service fee."
+            fee_trx = ""
+            if fee_method in REF_METHODS:
+                fee_trx, trx_error = clean_payment_ref(data)
+                if trx_error:
+                    errors["payment_method"] = trx_error
             if errors:
                 raise ApiError(400, "Please correct the highlighted fields.", errors)
             if not citizen_extras.user_has_photo(sys.modules[__name__], user["id"]):
@@ -1447,7 +1550,8 @@ class Handler(BaseHTTPRequestHandler):
                                {"photo": "Upload your photo in your profile first."})
             clean["user_id"] = user["id"]
             # the fee comes from the server's table; any amount sent by the browser is ignored
-            payment = {"amount": float(SERVICE_FEES[clean["service"]]), "method": fee_method, "payer_nid": user["nid"]}
+            payment = {"amount": float(SERVICE_FEES[clean["service"]]), "method": fee_method, "payer_nid": user["nid"],
+                       "trx": fee_trx}
             app = create_application(clean, payment)
             log("SAVED application %s | %s | %s | NID %s" % (app["id"], app["service"], app["name"], app["nid"]))
             self.audit_detail = "%s - %s" % (app["id"], app["service"])
@@ -1470,6 +1574,15 @@ class Handler(BaseHTTPRequestHandler):
             if not data:
                 raise ApiError(404, "Receipt not found.")
             return 200, FileResponse(pdf_document.receipt_pdf(data), "money-receipt-%s.pdf" % data["receiptNo"])
+
+        if path == "/api/payment-refs":
+            if method != "POST":
+                raise ApiError(405, "Method not allowed.")
+            data = self._read_json()
+            clean, errors = validate_payment_ref(data)
+            if errors:
+                raise ApiError(400, "Please correct the highlighted fields.", errors)
+            return 201, issue_payment_ref(user["nid"], clean["method"], clean["amount"])
 
         if path == "/api/payments":
             if method == "GET":

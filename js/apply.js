@@ -147,7 +147,8 @@ function collectApplication() {
         trade_type: value("appTradeType"),
         purpose: value("appPurpose"),
         declaration: document.getElementById("appDeclare").checked,
-        payment_method: applyPayMethod()
+        payment_method: applyPayMethod(),
+        trx: document.getElementById("applyTrx") ? document.getElementById("applyTrx").value.trim() : ""
     };
 }
 
@@ -160,6 +161,8 @@ function resetApplyForm() {
             if (el) el.value = "";
         });
     document.getElementById("appDeclare").checked = false;
+    const trxField = document.getElementById("applyTrx");
+    if (trxField) trxField.value = "";
     applySelectService("Select Service");
 }
 
