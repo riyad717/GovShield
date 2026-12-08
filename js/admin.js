@@ -814,6 +814,8 @@ function admShowLogin(message) {
     admEl("admin").hidden = true;
     admEl("adminLogin").hidden = false;
     admEl("admLogout").hidden = true;
+    admEl("admMe").hidden = true;
+    admEl("admPhotoRemove").hidden = true;
     admSet("admWho", "");
     admSet("adminLoginMsg", message || "");
     admEl("adminPassword").value = "";
@@ -823,7 +825,11 @@ function admShowConsole(name) {
     admEl("adminLogin").hidden = true;
     admEl("admin").hidden = false;
     admEl("admLogout").hidden = false;
-    admSet("admWho", "Signed in as " + (name || "Administrator"));
+    admEl("admMe").hidden = false;
+    admOfficerName = name || "Administrator";
+    admSet("admWho", "Signed in as " + admOfficerName);
+    admPhotoShow(admOfficerName, null);
+    admPhotoLoad(admOfficerName);
     admSet("adminLoginMsg", "");
     admLoad();
     clearInterval(admTimer);
@@ -932,6 +938,10 @@ document.addEventListener("DOMContentLoaded", function () {
 
     admEl("adminLoginForm").addEventListener("submit", adminLogin);
     admEl("admLogout").addEventListener("click", adminLogout);
+    admEl("admAvatarBtn").addEventListener("click", function () { admEl("admPhotoFile").click(); });
+    admEl("admPhotoFile").addEventListener("change", admPhotoPick);
+    admEl("admPhotoRemove").addEventListener("click", admPhotoRemoveNow);
+    admEl("adminPassToggle").addEventListener("click", admTogglePassword);
     adminBoot();
     admEl("admRefresh").addEventListener("click", admLoad);
     admEl("admExport").addEventListener("click", admExport);
@@ -956,3 +966,94 @@ document.addEventListener("DOMContentLoaded", function () {
         }
     });
 });
+
+/* ---------- officer profile photo and password show/hide (administrator page only) ---------- */
+
+const ADM_PHOTO_MAX_BYTES = 2 * 1024 * 1024;
+let admOfficerName = "";
+
+function admInitials(name) {
+    const letters = String(name || "A").trim().split(/\s+/).filter(Boolean).slice(0, 2)
+        .map(function (part) { return part.charAt(0); }).join("");
+    return (letters || "A").toUpperCase();
+}
+
+/* Shows the photo when there is one, otherwise the officer's initials. */
+function admPhotoShow(name, dataUrl) {
+    admSet("admAvatarInitials", admInitials(name));
+    const img = admEl("admAvatarImg");
+    if (dataUrl) {
+        img.src = dataUrl;
+        img.hidden = false;
+    } else {
+        img.removeAttribute("src");
+        img.hidden = true;
+    }
+    admEl("admAvatarInitials").hidden = !!dataUrl;
+    admEl("admPhotoRemove").hidden = !dataUrl;
+}
+
+async function admPhotoLoad(name) {
+    try {
+        const result = await adminRequest("/api/admin/me/photo");
+        admPhotoShow(name, result.photo);
+    } catch (error) {
+        if (!error.sessionEnded) admPhotoShow(name, null);
+    }
+}
+
+function admPhotoReadFile(file) {
+    return new Promise(function (resolve, reject) {
+        const reader = new FileReader();
+        reader.onload = function () { resolve(reader.result); };
+        reader.onerror = function () { reject(new Error("The photo could not be read.")); };
+        reader.readAsDataURL(file);
+    });
+}
+
+async function admPhotoPick(event) {
+    const input = event.target;
+    const file = input.files && input.files[0];
+    input.value = "";
+    if (!file) return;
+    if (file.type !== "image/jpeg" && file.type !== "image/png") {
+        admToast("Choose a JPEG or PNG photo.", false);
+        return;
+    }
+    if (file.size > ADM_PHOTO_MAX_BYTES) {
+        admToast("The photo must be under 2 MB.", false);
+        return;
+    }
+    const button = admEl("admAvatarBtn");
+    button.disabled = true;
+    try {
+        const dataUrl = await admPhotoReadFile(file);
+        const result = await adminRequest("/api/admin/me/photo", { method: "POST", body: { image: dataUrl } });
+        admPhotoShow(admOfficerName, result.photo);
+        admToast("Profile photo saved.", true);
+    } catch (error) {
+        if (!error.sessionEnded) admToast(error.message, false);
+    } finally {
+        button.disabled = false;
+    }
+}
+
+async function admPhotoRemoveNow() {
+    try {
+        await adminRequest("/api/admin/me/photo", { method: "POST", body: { remove: true } });
+        admPhotoShow(admOfficerName, null);
+        admToast("Profile photo removed.", true);
+    } catch (error) {
+        if (!error.sessionEnded) admToast(error.message, false);
+    }
+}
+
+function admTogglePassword() {
+    const input = admEl("adminPassword");
+    const button = admEl("adminPassToggle");
+    const showing = input.type === "password";
+    input.type = showing ? "text" : "password";
+    button.textContent = showing ? "Hide" : "Show";
+    button.setAttribute("aria-label", showing ? "Hide password" : "Show password");
+}
+

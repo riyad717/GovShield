@@ -1480,6 +1480,13 @@ class Handler(BaseHTTPRequestHandler):
                 raise ApiError(401, "Please log in as an administrator.")
             return 200, {"admin": {"name": admin["name"], "username": admin["username"]}}
 
+        if path == "/api/admin/me/photo":
+            admin = admin_session_user(self)
+            if not admin:
+                raise ApiError(401, "Please log in as an administrator.")
+            self.audit_user = admin["name"]
+            return citizen_extras.admin_photo(sys.modules[__name__], self, method, admin)
+
         if path.startswith("/api/admin/"):
             admin = admin_session_user(self)
             if not admin:

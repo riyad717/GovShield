@@ -553,22 +553,37 @@
     <header class="adm-topbar">
         <div class="adm-topbar-brand">GovShield <span>Administrator Console</span></div>
         <div class="adm-topbar-right">
-            <span id="admWho"></span>
+            <div class="adm-me" id="admMe" hidden>
+                <button class="adm-avatar" id="admAvatarBtn" type="button" title="Change my profile photo" aria-label="Change my profile photo">
+                    <img id="admAvatarImg" alt="" hidden>
+                    <span id="admAvatarInitials" aria-hidden="true">A</span>
+                </button>
+                <span class="adm-who" id="admWho"></span>
+            </div>
+            <button class="adm-btn small adm-photo-remove" id="admPhotoRemove" type="button" hidden>Remove photo</button>
             <button class="adm-btn small" id="admLogout" type="button" hidden>Log out</button>
+            <input type="file" id="admPhotoFile" accept="image/jpeg,image/png" hidden>
         </div>
     </header>
 
     <section id="adminLogin" class="adm-login-wrap" hidden>
         <form class="adm-login-card" id="adminLoginForm" autocomplete="on">
-            <div class="adm-login-brand">GovShield <span>Administrator</span></div>
+            <div class="adm-login-emblem" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="26" height="26"><path d="M12 2.5l7.5 2.9v5.9c0 4.7-3.2 8.7-7.5 10.2-4.3-1.5-7.5-5.5-7.5-10.2V5.4L12 2.5z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M8.7 12.3l2.2 2.2 4.4-4.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+            <div class="adm-login-brand">Officer sign-in <span>· GovShield</span></div>
             <h1>Administrator login</h1>
-            <p class="adm-login-note">This page is only for administrator accounts. Citizens log in on the main GovShield portal.</p>
+            <p class="adm-login-note">For administrator accounts only. Citizens sign in on the main GovShield portal.</p>
             <label for="adminUser">Username</label>
             <input class="adm-input" id="adminUser" name="username" autocomplete="username" required>
             <label for="adminPassword">Password</label>
-            <input class="adm-input" id="adminPassword" type="password" name="password" autocomplete="current-password" required>
+            <div class="adm-pass">
+                <input class="adm-input" id="adminPassword" type="password" name="password" autocomplete="current-password" required>
+                <button class="adm-pass-toggle" id="adminPassToggle" type="button" aria-label="Show password">Show</button>
+            </div>
             <button class="adm-btn primary" id="adminLoginBtn" type="submit">Log in</button>
             <p class="adm-login-msg" id="adminLoginMsg" role="alert"></p>
+            <p class="adm-login-foot">Demo officer access. Every sign-in is written to the activity log.</p>
         </form>
     </section>
 

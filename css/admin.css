@@ -667,3 +667,152 @@
         transition-duration: .01ms !important;
     }
 }
+
+/* ================= Premium polish: demo notice, top bar, officer sign-in, profile photo =================
+   These rules come last so they override the earlier top bar and login rules. Scoped to the administrator page. */
+
+.demo-ribbon {
+    background: #fef3c7;
+    color: #78350f;
+    border-bottom: 1px solid #fde68a;
+    font-size: 13px;
+    line-height: 1.45;
+    padding: 8px 16px;
+    text-align: center;
+}
+
+/* the top bar was inheriting a fixed 70px header height from the page's own header rule; let it grow to fit */
+.adm-app .adm-topbar {
+    height: auto;
+    min-height: 64px;
+    padding: 12px 24px;
+    position: sticky;
+    top: 0;
+    z-index: 1000;
+    background: linear-gradient(100deg, #0b2f4a 0%, #0f3d5e 55%, #075985 100%);
+    box-shadow: 0 10px 30px -14px rgba(7, 89, 133, .6);
+    border-bottom: 1px solid rgba(125, 211, 252, .18);
+}
+.adm-app .adm-topbar-brand { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-app .adm-topbar-right { min-width: 0; flex-wrap: wrap; justify-content: flex-end; gap: 10px 12px; }
+.adm-app .adm-me { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.adm-app .adm-who {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 260px;
+    color: #e0f2fe;
+}
+.adm-app .adm-avatar {
+    position: relative;
+    width: 40px;
+    height: 40px;
+    flex: none;
+    border-radius: 50%;
+    border: 2px solid rgba(125, 211, 252, .7);
+    background: linear-gradient(135deg, #38bdf8, #0284c7);
+    color: #fff;
+    font-weight: 800;
+    font-size: 15px;
+    cursor: pointer;
+    padding: 0;
+    overflow: hidden;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: border-color .2s, transform .2s;
+}
+.adm-app .adm-avatar:hover { border-color: #fff; transform: scale(1.04); }
+.adm-app .adm-avatar:disabled { opacity: .6; cursor: progress; }
+.adm-app .adm-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.adm-app .adm-topbar .adm-btn.small { background: rgba(255, 255, 255, .08); border-color: rgba(186, 230, 253, .35); color: #e0f2fe; }
+.adm-app .adm-topbar .adm-btn.small:hover { background: rgba(255, 255, 255, .16); border-color: #fff; color: #fff; }
+
+@media (max-width: 560px) {
+    .adm-app .adm-topbar { padding: 10px 14px; }
+    .adm-app .adm-topbar-brand { font-size: 15px; }
+    .adm-app .adm-who { max-width: 140px; }
+}
+
+/* officer sign-in */
+.adm-app .adm-login-wrap {
+    min-height: calc(100vh - 64px);
+    background:
+        radial-gradient(circle at 12% 8%, #bae6fd 0, transparent 42%),
+        radial-gradient(circle at 92% 92%, #c7d2fe 0, transparent 40%),
+        linear-gradient(160deg, #f8fbff 0%, #e6f0fa 100%);
+}
+.adm-login-card {
+    position: relative;
+    overflow: hidden;
+    border: 1px solid rgba(15, 61, 94, .08);
+    border-radius: 22px;
+    padding: 36px 30px 26px;
+    box-shadow: 0 30px 60px -28px rgba(11, 47, 74, .45);
+}
+.adm-login-card::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 5px;
+    background: linear-gradient(90deg, #0ea5e9, #0284c7, #0b2f4a);
+}
+.adm-login-emblem {
+    width: 52px;
+    height: 52px;
+    border-radius: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    background: linear-gradient(135deg, #0ea5e9, #0b2f4a);
+    box-shadow: 0 12px 24px -10px rgba(2, 132, 199, .7);
+    margin-bottom: 6px;
+}
+.adm-login-card .adm-login-brand { font-size: 12px; letter-spacing: .12em; }
+.adm-login-card h1 { font-size: 26px; letter-spacing: -.02em; line-height: 1.2; }
+.adm-login-card .adm-input {
+    height: 46px;
+    border-radius: 12px;
+    border: 1px solid #cbd5e1;
+    padding: 0 14px;
+    font-size: 15px;
+    background: #fff;
+    transition: border-color .2s, box-shadow .2s;
+}
+.adm-login-card .adm-input:focus {
+    outline: none;
+    border-color: #0284c7;
+    box-shadow: 0 0 0 4px rgba(2, 132, 199, .15);
+}
+.adm-pass { position: relative; display: flex; align-items: center; }
+.adm-pass .adm-input { padding-right: 72px; }
+.adm-pass-toggle {
+    position: absolute;
+    right: 8px;
+    border: 0;
+    background: #e0f2fe;
+    color: #075985;
+    font-weight: 700;
+    font-size: 12px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+}
+.adm-pass-toggle:hover { background: #bae6fd; }
+.adm-login-card .adm-btn.primary {
+    height: 48px;
+    border-radius: 12px;
+    font-size: 15px;
+    background: linear-gradient(135deg, #0284c7, #0b5c8f);
+    border-color: transparent;
+    box-shadow: 0 14px 26px -14px rgba(2, 132, 199, .9);
+}
+.adm-login-card .adm-btn.primary:hover { filter: brightness(1.06); }
+.adm-login-foot { font-size: 12px; color: #64748b; text-align: center; margin-top: 12px; line-height: 1.5; }
+
+@media (max-width: 420px) {
+    .adm-login-card { padding: 30px 20px 22px; }
+}

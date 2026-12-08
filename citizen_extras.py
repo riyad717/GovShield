@@ -36,7 +36,9 @@ COLUMNS = [("authorized_users", "photo_data", "BLOB"),
            ("authorized_users", "approval", "TEXT NOT NULL DEFAULT 'approved'"),
            ("authorized_users", "email", "TEXT NOT NULL DEFAULT ''"),
            ("applications", "photo_data", "BLOB"),
-           ("applications", "photo_type", "TEXT NOT NULL DEFAULT ''")]
+           ("applications", "photo_type", "TEXT NOT NULL DEFAULT ''"),
+           ("admin_users", "photo_data", "BLOB"),
+           ("admin_users", "photo_type", "TEXT NOT NULL DEFAULT ''")]
 COLUMNS += [("applications", key, "TEXT NOT NULL DEFAULT ''") for key in APPLICATION_TEXT_KEYS]
 
 TEXT_RULES = {
@@ -263,6 +265,39 @@ def user_has_photo(srv, user_id):
     finally:
         conn.close()
     return bool(row and row["photo_data"])
+
+
+# ---------- administrator profile photo ----------
+
+def admin_photo(srv, handler, method, admin):
+    """The signed-in administrator's own photo. GET returns it; POST saves a JPEG or PNG (max 2 MB);
+    {"remove": true} deletes it. Only the administrator's own row is ever changed."""
+    if method == "GET":
+        conn = srv.connect()
+        try:
+            row = conn.execute("SELECT photo_data, photo_type FROM admin_users WHERE id = ?", (admin["id"],)).fetchone()
+        finally:
+            conn.close()
+        return 200, {"photo": photo_data_url(row)}
+    if method != "POST":
+        raise srv.ApiError(405, "Method not allowed.")
+    data = read_json(srv, handler, PHOTO_BODY_MAX)
+    if data.get("remove") is True:
+        _store_admin_photo(srv, admin["id"], None, "")
+        return 200, {"photo": None, "message": "Photo removed."}
+    kind, blob = decode_image(srv, data.get("image"))
+    _store_admin_photo(srv, admin["id"], blob, kind)
+    return 200, {"photo": "data:%s;base64,%s" % (kind, base64.b64encode(blob).decode("ascii")),
+                 "message": "Photo saved."}
+
+
+def _store_admin_photo(srv, admin_id, blob, kind):
+    conn = srv.connect()
+    try:
+        with conn:
+            conn.execute("UPDATE admin_users SET photo_data = ?, photo_type = ? WHERE id = ?", (blob, kind, admin_id))
+    finally:
+        conn.close()
 
 
 # ---------- application form ----------
