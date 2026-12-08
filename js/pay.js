@@ -188,9 +188,8 @@ async function makePayment() {
         return showFormMessage("payNowBtn", "Enter an amount between 1 and 1,000,000 (max 2 decimals).", false);
     }
     if (!data.method) return showFormMessage("payNowBtn", "Please select a payment method.", false);
-    if (PAYMENT_REF_METHODS.indexOf(data.method) !== -1 && !/^[A-Za-z0-9]{10}$/.test(data.trx)) {
-        return showFormMessage("payNowBtn", "Get a payment reference first, then type its 10 characters in the box.", false);
-    }
+    const trxError = paymentRefFormatError(data.method, data.trx);
+    if (trxError) return showFormMessage("payNowBtn", trxError, false);
 
     button.disabled = true;
     button.textContent = "Processing...";

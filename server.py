@@ -973,7 +973,7 @@ def validate_topup(data):
         errors["amount"] = "Enter an amount from 10 to 50,000."
     trx = ""
     if method in REF_METHODS:
-        trx, trx_error = clean_payment_ref(data)
+        trx, trx_error = clean_payment_ref(data, method)
         if trx_error:
             errors["trx"] = trx_error
     return {"method": method, "amount": amount, "trx": trx}, errors
@@ -1174,11 +1174,16 @@ def validate_application(data):
     return clean, errors
 
 
-def clean_payment_ref(data):
-    """The reference the citizen typed: 10 letters or digits, in the form the portal issues."""
+def clean_payment_ref(data, method):
+    """The code the citizen typed. Card: the 6-digit card code. bKash and Nagad: a 6 to 20 character reference.
+    The format is only the first check; the code must still match one the portal issued (see use_payment_ref)."""
     reference = str(data.get("trx", "")).strip().upper()
-    if not re.fullmatch(r"[A-Z0-9]{10}", reference):
-        return reference, "Enter the 10-character payment reference you were given."
+    if method == "Card":
+        if not re.fullmatch(r"[0-9]{6}", reference):
+            return reference, "Enter the 6-digit card code you were given."
+        return reference, ""
+    if not re.fullmatch(r"[A-Z0-9]{6,20}", reference):
+        return reference, "Enter the 6 to 20 letter or number reference you were given."
     return reference, ""
 
 
@@ -1209,9 +1214,12 @@ def issue_payment_ref(user_nid, method, amount):
             # references that were never used and have expired are removed
             conn.execute("DELETE FROM payment_refs WHERE used_for = '' AND expires_at < ?", (time.time(),))
             for _ in range(20):
-                reference = "".join(secrets.choice(PAYMENT_REF_CHARS) for _ in range(10))
-                if not (any(c.isdigit() for c in reference) and any(c.isalpha() for c in reference)):
-                    continue
+                if method == "Card":
+                    reference = "".join(secrets.choice("0123456789") for _ in range(6))
+                else:
+                    reference = "".join(secrets.choice(PAYMENT_REF_CHARS) for _ in range(10))
+                    if not (any(c.isdigit() for c in reference) and any(c.isalpha() for c in reference)):
+                        continue
                 try:
                     conn.execute(
                         "INSERT INTO payment_refs (reference, nid, method, amount, expires_at) VALUES (?, ?, ?, ?, ?)",
@@ -1233,8 +1241,8 @@ def use_payment_ref(conn, user_nid, method, amount, reference, used_for, field):
         "AND ABS(amount - ?) < 0.005 AND used_for = '' AND expires_at > ?",
         (used_for, reference, user_nid, method, amount, time.time()))
     if cur.rowcount != 1:
-        message = ("This payment reference is wrong, already used, expired, or was made for another "
-                   "amount or method. Get a new reference.")
+        message = ("This reference or card code is wrong, already used, expired, or was made for another "
+                   "amount or method. Get a new one.")
         raise ApiError(400, message, {field: message})
 
 
@@ -1265,7 +1273,7 @@ def validate_payment(data):
 
     trx = ""
     if method in REF_METHODS:
-        trx, trx_error = clean_payment_ref(data)
+        trx, trx_error = clean_payment_ref(data, method)
         if trx_error:
             errors["trx"] = trx_error
     return {"type": ptype, "reference": reference, "method": method, "amount": amount, "trx": trx}, errors
@@ -1540,7 +1548,7 @@ class Handler(BaseHTTPRequestHandler):
                 errors["payment_method"] = "Choose how you want to pay the service fee."
             fee_trx = ""
             if fee_method in REF_METHODS:
-                fee_trx, trx_error = clean_payment_ref(data)
+                fee_trx, trx_error = clean_payment_ref(data, fee_method)
                 if trx_error:
                     errors["payment_method"] = trx_error
             if errors:

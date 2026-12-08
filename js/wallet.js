@@ -46,9 +46,8 @@ async function walletTopUp() {
     if (Number(amount) < 10 || Number(amount) > 50000) return showFormMessage("walletTopupBtn", "Enter an amount from 10 to 50,000.", false);
     if (!method) return showFormMessage("walletTopupBtn", "Choose how you want to add money.", false);
     const trx = document.getElementById("walletTrx").value.trim();
-    if (PAYMENT_REF_METHODS.indexOf(method) !== -1 && !/^[A-Za-z0-9]{10}$/.test(trx)) {
-        return showFormMessage("walletTopupBtn", "Get a payment reference first, then type its 10 characters in the box.", false);
-    }
+    const trxError = paymentRefFormatError(method, trx);
+    if (trxError) return showFormMessage("walletTopupBtn", trxError, false);
 
     const button = document.getElementById("walletTopupBtn");
     button.disabled = true;

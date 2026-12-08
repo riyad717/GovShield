@@ -1388,9 +1388,9 @@
             <small class="pf-err" id="appPayMethodErr"></small>
             <small class="pf-hint" id="applyWalletNote"></small>
             <div class="pf-field" id="applyRefBox" style="margin-top:12px">
-                <label for="applyTrx">bKash, Nagad or Card reference<span class="req">*</span></label>
+                <label for="applyTrx"><span id="applyRefTitle">bKash or Nagad reference (6 to 20 letters or numbers)</span><span class="req">*</span></label>
                 <div style="display:flex;gap:8px;flex-wrap:wrap">
-                    <input type="text" id="applyTrx" maxlength="10" autocomplete="off" placeholder="10 letters or numbers" style="flex:1;min-width:180px">
+                    <input type="text" id="applyTrx" maxlength="20" autocomplete="off" placeholder="6 to 20 letters or numbers" style="flex:1;min-width:180px">
                     <button type="button" class="pf-small-btn" onclick="paymentRefGet('apply')">Get reference</button>
                 </div>
                 <small class="pf-hint" id="applyRefNote">Choose a service, get a reference for its fee, then type it above. It works once and is valid for 15 minutes.</small>
@@ -1530,9 +1530,9 @@
             </div>
             <small class="pf-hint" id="payWalletNote"></small>
             <div class="pf-field" id="payRefBox" style="margin-top:12px">
-                <label for="payTrx">bKash, Nagad or Card reference<span class="req">*</span></label>
+                <label for="payTrx"><span id="payRefTitle">bKash or Nagad reference (6 to 20 letters or numbers)</span><span class="req">*</span></label>
                 <div style="display:flex;gap:8px;flex-wrap:wrap">
-                    <input type="text" id="payTrx" maxlength="10" autocomplete="off" placeholder="10 letters or numbers" style="flex:1;min-width:180px">
+                    <input type="text" id="payTrx" maxlength="20" autocomplete="off" placeholder="6 to 20 letters or numbers" style="flex:1;min-width:180px">
                     <button type="button" class="pf-small-btn" onclick="paymentRefGet('pay')">Get reference</button>
                 </div>
                 <small class="pf-hint" id="payRefNote">Get a reference for this amount, then type it above. It works once and is valid for 15 minutes.</small>
@@ -1603,9 +1603,9 @@
                 <label class="pf-method"><input type="radio" name="walletMethod" value="Card"><span>Card</span></label>
             </div>
             <div class="pf-field" id="walletRefBox" style="margin-bottom:12px">
-                <label for="walletTrx">bKash, Nagad or Card reference<span class="req">*</span></label>
+                <label for="walletTrx"><span id="walletRefTitle">bKash or Nagad reference (6 to 20 letters or numbers)</span><span class="req">*</span></label>
                 <div style="display:flex;gap:8px;flex-wrap:wrap">
-                    <input type="text" id="walletTrx" maxlength="10" autocomplete="off" placeholder="10 letters or numbers" style="flex:1;min-width:180px">
+                    <input type="text" id="walletTrx" maxlength="20" autocomplete="off" placeholder="6 to 20 letters or numbers" style="flex:1;min-width:180px">
                     <button type="button" class="pf-small-btn" onclick="paymentRefGet('wallet')">Get reference</button>
                 </div>
                 <small class="pf-hint" id="walletRefNote">Enter the amount, get a reference for it, then type it above. It works once and is valid for 15 minutes.</small>
